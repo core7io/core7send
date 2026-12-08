@@ -43,7 +43,7 @@ matches the row.
 | File bytes and media | R2 | Keep authorization and record metadata in the owning data store |
 | Realtime state or coordination needing one owner | Durable Objects | Add when coordination warrants them, one per coordinated unit |
 | An adopted reactive Convex backend | Convex | Preserve native transactions, validators and generated API references |
-| Core7's embedded local store | Turso Database engine | Adopted in Core7; evaluate elsewhere. This means the embedded engine, not Turso Cloud |
+| Embedded local database | Turso Database engine | Evaluate per project. This means the embedded engine, not Turso Cloud |
 
 ## Dependency choices
 
