@@ -20,10 +20,10 @@ task and the project's own instructions come first; these are defaults.
   direction, authority or a support promise. Protect other people's work,
   secrets and real content.
 - Work on a branch, never main; push every commit so a broken machine loses
-  nothing. Finish at a ready pull request. Merge once checks pass if the owner
-  asked for a merge or approved your plan ("let's build it"), unless they said
-  they'd review or choose when. Remove a worktree once its branch is merged or
-  dropped; builds reach tens of gigabytes.
+  nothing. Finish at a ready pull request; merge once checks pass if the owner
+  asked or approved your plan, unless they'd review first. Merging doesn't
+  authorize a live deploy or apply unless asked. Remove a worktree once merged
+  or dropped; builds reach tens of gigabytes.
 - Whoever starts a check, review or watch owns its result until it is received
   or handed on.
 

@@ -96,7 +96,7 @@ sent. Protect against them in one of two ways:
 
 An undo nobody has exercised is a claim, not protection, so check the undo
 itself, and check it again at checkpoints. When your prediction of the cheaper
-path turns out wrong, note it in the project's evidence notes.
+path turns out wrong, note it in your final report or the owner's evidence log.
 
 ## The review seat
 
@@ -117,8 +117,8 @@ data, it holds no merge even then: its findings hold the checkpoint instead.
 
 A review that runs alongside still has an owner: whoever started it. Receive
 its findings before reporting the work done. If the session will end first,
-hand them to someone who will act on them (the owner, an issue, the project's
-evidence notes) and say where they went.
+hand them to someone who will act on them (the owner, an issue or the owner's
+evidence log) and say where they went.
 
 The reviewer reports, numbering its findings so each fix can name the one it
 answers; whoever leads the change decides what to fix, and says why for any
@@ -136,9 +136,8 @@ backed by a finding that holds up is such a blocker, and a score below the bar
 that rises less than a point
 between rounds is that signal.
 
-Who fills the seat is a preference
-([review-seat](../preferences/review-seat.md)). A project that needs a
-different occupant overrides that item with a reason.
+Who fills the seat is the owner's review-seat preference. A project that needs a
+different occupant declares it in its own instructions with a reason.
 
 ## CI budget
 
@@ -177,8 +176,7 @@ time: the fast gate, the tests a diff reaches, a direct check for each path
 that needs one, and the setup a fresh worktree needs before an agent starts.
 Put them in the project's own runner and name them in its instructions; where
 the agent's tool has a project script menu or worktree hook, expose them there
-too ([T3 Code](../preferences/t3code.md)). An agent
-that finds a check it keeps assembling by hand proposes the command.
+too. An agent that finds a check it keeps assembling by hand proposes the command.
 
 ## Iterate: nobody relies on it yet
 

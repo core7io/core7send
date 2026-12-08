@@ -61,10 +61,10 @@ task and the project's own instructions come first; these are defaults.
   direction, authority or a support promise. Protect other people's work,
   secrets and real content.
 - Work on a branch, never main; push every commit so a broken machine loses
-  nothing. Finish at a ready pull request. Merge once checks pass if the owner
-  asked for a merge or approved your plan ("let's build it"), unless they said
-  they'd review or choose when. Remove a worktree once its branch is merged or
-  dropped; builds reach tens of gigabytes.
+  nothing. Finish at a ready pull request; merge once checks pass if the owner
+  asked or approved your plan, unless they'd review first. Merging doesn't
+  authorize a live deploy or apply unless asked. Remove a worktree once merged
+  or dropped; builds reach tens of gigabytes.
 - Whoever starts a check, review or watch owns its result until it is received
   or handed on.
 
@@ -111,29 +111,20 @@ This project's CI budget is US$7 a month (wayof7's default).
 ### Read when relevant
 
 - `.agent-guidance/guidance/code-design.md`: Where code belongs, small interfaces, visible effects, replacing old paths and truthful contracts.
-- `.agent-guidance/guidance/proportional-verification.md` (trial): Where expensive checks go, protecting against breaks you can't take back, the review seat, and proof by stage.
-- `.agent-guidance/preferences/models.md`: Preferred models for kinds of work.
-- `.agent-guidance/preferences/review-seat.md` (trial): Who fills the independent review seat, a council of five models.
-- `.agent-guidance/preferences/t3code.md` (trial): Which T3 Code feature serves which job.
+- `.agent-guidance/guidance/proportional-verification.md`: Where expensive checks go, protecting against breaks you can't take back, the review seat, and proof by stage.
 - `.agent-guidance/preferences/technology.md`: Preferred stacks and providers.
 - `.agent-guidance/roles/builder.md`: What good building work looks like.
 - `.agent-guidance/roles/planner.md`: What a useful plan for a substantial or ambiguous request looks like.
 - `.agent-guidance/roles/reviewer.md`: What a useful review looks like.
 - `.agent-guidance/blueprints/api-service.md`: A starting shape for an API service with human and agent adapters.
-- Skill `council` (trial): A scored review by several vendors' models that decides what gets fixed and when review stops.
 - Skill `guidance-design-change`: Design substantial code changes, new module boundaries or significant technology choices.
 - Skill `guidance-review-change`: Review code changes for defects, unclear ownership, hidden effects and leftover old paths.
-- Skill `ship` (trial): Carry a change to a ready pull request or a merge and own what arrives after.
 
 ### Keeping guidance current
 
 - If a pull brings changes to `.agent-guidance/` or this section mid-task, reread
   this section and report what changed; redo finished work only if the change
   requires it.
-- When you're corrected on how you worked, find guidance that contradicts the task
-  or other guidance, or learn something another project would need,
-  append one line to `.agent-guidance/evidence.jsonl`:
-  `{"date": "YYYY-MM-DD", "item": "<item id, if one applies>", "note": "what happened"}`.
 
 This section is generated from wayof7. Change shared guidance there, not here;
 keep project instructions outside this section.
