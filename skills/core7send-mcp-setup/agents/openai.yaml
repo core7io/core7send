@@ -1,0 +1,4 @@
+interface:
+  display_name: "Core7send MCP Setup"
+  short_description: "Configure a scoped Core7send MCP connection"
+  default_prompt: "Use $core7send-mcp-setup to configure the email MCP server with a test credential."

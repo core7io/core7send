@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+
+# pnpm 12 reads settings here, not from .npmrc. Every added dependency is pinned exactly.
+saveExact: true
+
+# esbuild and workerd fetch their platform binaries at install time.
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false

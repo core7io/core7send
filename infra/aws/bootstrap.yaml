@@ -1,0 +1,328 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  core7send bootstrap for one AWS account and region. Creates the SES configuration set, the
+  event pipeline to the core7send Worker for email events and for SES tenant status and
+  reputation findings, a send-only IAM user for the Worker that can send only as a core7send
+  tenant's SES tenant, and a managed policy for the operator who runs c7send. Deploy once per
+  account and region.
+
+Parameters:
+  IngressUrl:
+    Type: String
+    Description: The Worker's event ingress, https://<worker host>/ingress/ses
+    AllowedPattern: "^https://[^/]+/ingress/ses$"
+  IngressKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: The same value as the Worker's INGRESS_KEY secret.
+  ConfigurationSetName:
+    Type: String
+    Default: core7send
+    AllowedPattern: "^[A-Za-z0-9_-]{1,64}$"
+  MaxDeliverySeconds:
+    Type: Number
+    Default: 21600
+    MinValue: 300
+    MaxValue: 50400
+    Description: >-
+      How long SES keeps retrying delivery before giving up. Shorter keeps stale sign-in
+      links and one-time codes from arriving hours late.
+  # The pattern is ADOPTED_TENANT_NAMES in src/shared/ses-tenants.ts; a test keeps them equal.
+  AdoptedTenantNames:
+    Type: String
+    Default: ""
+    # At most 15 names: each one lengthens the sender's inline policy, which IAM limits to 2,048
+    # characters, and 15 of 64 characters fit (test/cli/bootstrap.test.ts renders it).
+    AllowedPattern: "^$|^[A-Za-z0-9_-]{1,64}(,[A-Za-z0-9_-]{1,64}){0,14}$"
+    MaxLength: 1000
+    ConstraintDescription: >-
+      Empty, or up to 15 SES tenant names separated by commas with no spaces: letters, digits,
+      - and _.
+    Description: >-
+      Existing SES tenants that c7send adopted (tenant bind --adopt), by exact name, separated by
+      commas. The Worker's key may send as these as well as core7send's own ten_* tenants. Only
+      name characters are allowed, so no IAM wildcard or policy variable can widen the list.
+      Empty: only ten_* tenants.
+
+Conditions:
+  HasAdoptedTenants: !Not [!Equals [!Ref AdoptedTenantNames, ""]]
+
+Resources:
+  # No SuppressionOptions here, on purpose: a suppression scope on the configuration set would
+  # override every tenant's own scope (SES resolves configuration set, then tenant, then account).
+  ConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: !Ref ConfigurationSetName
+      DeliveryOptions:
+        TlsPolicy: OPTIONAL
+        MaxDeliverySeconds: !Ref MaxDeliverySeconds
+      ReputationOptions:
+        ReputationMetricsEnabled: true
+      SendingOptions:
+        SendingEnabled: true
+
+  EventDestination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Properties:
+      ConfigurationSetName: !Ref ConfigurationSet
+      EventDestination:
+        Name: core7send-eventbridge
+        Enabled: true
+        MatchingEventTypes: [SEND, REJECT, BOUNCE, COMPLAINT, DELIVERY, DELIVERY_DELAY]
+        EventBridgeDestination:
+          EventBusArn: !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:event-bus/default
+
+  IngressConnection:
+    Type: AWS::Events::Connection
+    Properties:
+      Description: Authenticates SES events delivered to the core7send Worker.
+      AuthorizationType: API_KEY
+      AuthParameters:
+        ApiKeyAuthParameters:
+          ApiKeyName: x-core7send-ingress-key
+          ApiKeyValue: !Ref IngressKey
+
+  IngressDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      ConnectionArn: !GetAtt IngressConnection.Arn
+      InvocationEndpoint: !Ref IngressUrl
+      HttpMethod: POST
+      InvocationRateLimitPerSecond: 20
+
+  InvokeIngressRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: invoke-core7send-ingress
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: events:InvokeApiDestination
+                Resource: !GetAtt IngressDestination.Arn
+
+  EventsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  EventsDeadLetterQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref EventsDeadLetterQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt EventsDeadLetterQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn:
+                  - !GetAtt SesEventsRule.Arn
+                  - !GetAtt TenantEventsRule.Arn
+
+  SesEventsRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Sends this configuration set's SES events to core7send.
+      EventBusName: default
+      EventPattern:
+        source: [aws.ses]
+        detail-type:
+          - Email Sent
+          - Email Delivered
+          - Email Bounced
+          - Email Complaint Received
+          - Email Rejected
+          - Email Delivery Delayed
+        detail:
+          mail:
+            tags:
+              "ses:configuration-set": [!Ref ConfigurationSetName]
+      Targets:
+        - Id: core7send-ingress
+          Arn: !GetAtt IngressDestination.Arn
+          RoleArn: !GetAtt InvokeIngressRole.Arn
+          RetryPolicy:
+            MaximumEventAgeInSeconds: 86400
+            MaximumRetryAttempts: 185
+          DeadLetterConfig:
+            Arn: !GetAtt EventsDeadLetterQueue.Arn
+
+  # SES publishes tenant sending status changes ("Sending Status Enabled", "Sending Status
+  # Disabled") and reputation findings ("Advisor Recommendation Status Open", "... Resolved") to
+  # the default bus. Only events about tenants are sent on; the Worker matches them to bindings.
+  TenantEventsRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Sends SES tenant status changes and reputation findings to core7send.
+      EventBusName: default
+      EventPattern:
+        source: [aws.ses]
+        detail-type:
+          - prefix: "Sending Status "
+          - prefix: "Advisor Recommendation Status "
+        resources:
+          - prefix: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/
+      Targets:
+        - Id: core7send-ingress
+          Arn: !GetAtt IngressDestination.Arn
+          RoleArn: !GetAtt InvokeIngressRole.Arn
+          RetryPolicy:
+            MaximumEventAgeInSeconds: 86400
+            MaximumRetryAttempts: 185
+          DeadLetterConfig:
+            Arn: !GetAtt EventsDeadLetterQueue.Arn
+
+  # The Worker's identity: it can send only as a core7send tenant's SES tenant, through this
+  # configuration set: one core7send made (named after a core7send tenant id, which starts with
+  # ten_), or one adopted and listed by exact name in AdoptedTenantNames. It can read identity
+  # verification and its tenants' status, and drain the dead-letter queue. A send without a
+  # tenant name is refused. It cannot create identities or tenants, change a tenant's policy or
+  # status, or touch IAM.
+  SenderUser:
+    Type: AWS::IAM::User
+    Properties:
+      Policies:
+        - PolicyName: core7send-sender
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+                  - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSetName}
+                  - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/*
+                Condition:
+                  StringLike:
+                    ses:TenantName: !If
+                      - HasAdoptedTenants
+                      - !Split [",", !Sub "ten_*,${AdoptedTenantNames}"]
+                      - ten_*
+              - Effect: Allow
+                Action: ses:GetEmailIdentity
+                Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+              - Effect: Allow
+                Action: ses:GetTenant
+                Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/*
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage]
+                Resource: !GetAtt EventsDeadLetterQueue.Arn
+
+  # Attach to whoever runs c7send. It can create and inspect identities; create tenants,
+  # associate resources with them and remove those associations, and set their reputation
+  # policy, customer-managed status and suppression scope; read the account for `c7send doctor`;
+  # and add addresses to suppression lists. It cannot send mail. The only thing it can delete is
+  # an identity tagged managed-by=core7send, as `c7send domain remove` does for one core7send
+  # created and SES never verified. Reputation and status changes are limited to
+  # tenants: c7send only ever changes a tenant's, so the holder can't disable sending for an
+  # identity or configuration set, such as a client's legacy one.
+  ProvisionerPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: core7send operator provisioning (c7send tenant, domain, doctor, suppressions)
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - ses:CreateEmailIdentity
+              - ses:GetEmailIdentity
+              - ses:PutEmailIdentityMailFromAttributes
+              - ses:TagResource
+            Resource:
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSetName}
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/*
+          - Sid: Tenants
+            Effect: Allow
+            Action:
+              - ses:CreateTenant
+              - ses:GetTenant
+              - ses:PutTenantSuppressionAttributes
+              - ses:GetReputationEntity
+              - ses:UpdateReputationEntityCustomerManagedStatus
+            Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/*
+          - Sid: TenantPolicy
+            Effect: Allow
+            Action: ses:UpdateReputationEntityPolicy
+            Resource:
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/*
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:aws:reputation-policy/*
+          # An association names a tenant and a resource; which of them AWS authorizes against
+          # is unconfirmed in AWS documentation, so both kinds are granted.
+          - Sid: TenantResources
+            Effect: Allow
+            Action:
+              - ses:CreateTenantResourceAssociation
+              - ses:DeleteTenantResourceAssociation
+              - ses:ListTenantResources
+            Resource:
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:tenant/*
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+              - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/*
+          # Whether SES evaluates aws:ResourceTag on DeleteEmailIdentity is unconfirmed. If it
+          # doesn't, the call is denied and `domain remove` leaves the identity, saying so.
+          - Sid: DeleteOwnIdentities
+            Effect: Allow
+            Action: ses:DeleteEmailIdentity
+            Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+            Condition:
+              StringEquals:
+                aws:ResourceTag/managed-by: core7send
+          - Sid: ReadTheAccount
+            Effect: Allow
+            Action:
+              - ses:GetAccount
+              - ses:ListEmailIdentities
+              - ses:ListConfigurationSets
+              - ses:GetConfigurationSet
+              - ses:GetConfigurationSetEventDestinations
+              - ses:ListTenants
+              - ses:ListResourceTenants
+              - ses:ListReputationEntities
+              - ses:ListRecommendations
+              - ses:ListSuppressedDestinations
+              - ses:GetSuppressedDestination
+            Resource: "*"
+          - Sid: CopySuppressions
+            Effect: Allow
+            Action: ses:PutSuppressedDestination
+            Resource: "*"
+
+  ProvisionerUser:
+    Type: AWS::IAM::User
+    Properties:
+      ManagedPolicyArns: [!Ref ProvisionerPolicy]
+      Tags:
+        - Key: managed-by
+          Value: core7send
+
+Outputs:
+  ProvisionerUserName:
+    Description: Dedicated private provisioning Worker credentials; never used by the sending Worker.
+    Value: !Ref ProvisionerUser
+  ConfigurationSetName:
+    Value: !Ref ConfigurationSet
+  SenderUserName:
+    Description: Create an access key for this user and store it in the Worker's secrets.
+    Value: !Ref SenderUser
+  DeadLetterQueueUrl:
+    Description: Set as the Worker's SES_EVENTS_DLQ_URL var.
+    Value: !Ref EventsDeadLetterQueue
+  ProvisionerPolicyArn:
+    Description: Attach to the IAM identity that runs the c7send CLI.
+    Value: !Ref ProvisionerPolicy

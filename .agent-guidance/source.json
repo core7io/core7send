@@ -1,0 +1,62 @@
+{
+  "blocks": {
+    "AGENTS.md": "2a7f9a7fe83e23191d083320f6a4b2cccfc9cee55b34bef4f427813e0e960fe4"
+  },
+  "dirty": false,
+  "files": {
+    ".agent-guidance/LICENSE": "787ba071c81093009f4b4cfbe391de34fb9775941978d84bac52be8781d65a7f",
+    ".agent-guidance/README.md": "7d3a441432243c3edb8899d604cbdea7621e125bdff5b77625d0a86d7305ccb4",
+    ".agent-guidance/REFERENCES.md": "60202540989ec8471038f7e34c63d2626e8bef428bac39e3e93f88029bd4fb7d",
+    ".agent-guidance/blueprints/api-service.md": "906e7ea20751cf4057989b86df4fd2f006a566d90e19d0f25f6759e02b29966b",
+    ".agent-guidance/catalog.json": "e4a7e950d5b0f6c69a524397561f19131b172b782d207f8ad70412248e1da586",
+    ".agent-guidance/guidance/code-design.md": "3a45900146e2745f63242117474da5af0411e236092185cf1a3eb1a4cb34b656",
+    ".agent-guidance/guidance/proportional-verification.md": "851a0b5a0f5106fc5814597ec425d82ae9aa6c1f1036b5d37410b630c710cb01",
+    ".agent-guidance/guidance/working.md": "1b43a599e9d4e326cb5b6e16393207d8421668642aabb63fa5e45552c366d8fb",
+    ".agent-guidance/preferences/models.md": "9f1eab8e9288dae8b0076fc9baae1293b66c9fc73e7d6c25987908220d62a852",
+    ".agent-guidance/preferences/review-seat.md": "c15a8c5628c57fcd5fdadc8b08e298ec0e28dde96ef9f72b15ff56c7c9ef942b",
+    ".agent-guidance/preferences/t3code.md": "88526305a100545abebc384d3087a2d5766da8c5d722ecc04cb08136222c23d3",
+    ".agent-guidance/preferences/technology.md": "17beb1b1a3e67ac6f0c970a779f2976e1e89f2cbd95402eb95264a51d4d7144a",
+    ".agent-guidance/query.py": "5977ea646fc242096cf50ff3a8af59301462cc21c3ac78b458dcf539d569959f",
+    ".agent-guidance/roles/builder.md": "004f566f21efa5f7231fdc8f5d33049a539e2e21a59b7df910d50d49feeba145",
+    ".agent-guidance/roles/planner.md": "f29e279a3408d902e7231d9c2c3a43ac9a0f660373fa9a14e9e4f3caedc67433",
+    ".agent-guidance/roles/reviewer.md": "faaee38a953ac9ea47563d298572d1ea6d96f9f6c5a07553256ce80ddc8ebd04",
+    ".agent-guidance/skills/council/SKILL.md": "ff8b83cf8756de1d0458c39cfa7ab001cfea65a668353701c743a1ee57550894",
+    ".agent-guidance/skills/guidance-design-change/SKILL.md": "32a2cb105202a41a299d28696c33a3b8542b6ce4e37043438e5679c2afff67a2",
+    ".agent-guidance/skills/guidance-review-change/SKILL.md": "4fccd205e2d6a85721f293f600c1c6c2c3b049774f2d4748678a2c32f3bb639e",
+    ".agent-guidance/skills/ship/SKILL.md": "11a0d52f3347306cec72f837396427a71ebd96302016de82744553f86c3050ab",
+    ".agents/skills/council/SKILL.md": "ff8b83cf8756de1d0458c39cfa7ab001cfea65a668353701c743a1ee57550894",
+    ".agents/skills/guidance-design-change/SKILL.md": "32a2cb105202a41a299d28696c33a3b8542b6ce4e37043438e5679c2afff67a2",
+    ".agents/skills/guidance-review-change/SKILL.md": "4fccd205e2d6a85721f293f600c1c6c2c3b049774f2d4748678a2c32f3bb639e",
+    ".agents/skills/ship/SKILL.md": "11a0d52f3347306cec72f837396427a71ebd96302016de82744553f86c3050ab",
+    ".claude/skills/council/SKILL.md": "ff8b83cf8756de1d0458c39cfa7ab001cfea65a668353701c743a1ee57550894",
+    ".claude/skills/guidance-design-change/SKILL.md": "32a2cb105202a41a299d28696c33a3b8542b6ce4e37043438e5679c2afff67a2",
+    ".claude/skills/guidance-review-change/SKILL.md": "4fccd205e2d6a85721f293f600c1c6c2c3b049774f2d4748678a2c32f3bb639e",
+    ".claude/skills/ship/SKILL.md": "11a0d52f3347306cec72f837396427a71ebd96302016de82744553f86c3050ab"
+  },
+  "format": 1,
+  "items": {
+    "api-service": "d6f2a02390639cf6b0adfeac4347f78d702546e07c580ddc073ef265bae2ffa3",
+    "builder": "3132e9d8b22565e03d4201dee94854306e9ce84201eebbbbcdaea5d83518bd01",
+    "code-design": "251084f26548364164fa2d2f67ae5b407de37608a65242daf9cf77229c9dc156",
+    "council": "54dea911d798835311ce2032f1e53df9817245aa151c3b6bb83f9b4c4af1f668",
+    "guidance-design-change": "1a8a101496e76b7044d36a3a41c226a310f2a546b00d28e5fee69907b20a60c9",
+    "guidance-review-change": "50791ef87b7d5b6a61e691367c7ba4d5a643ac18aa6390a8316acdb3fabf2e2b",
+    "models": "e192624e6557aeaa9f981ba2bf1cb65810bdc4c688cd8473225e47d27ec0d3bc",
+    "planner": "5440df729f192f96b9fa65af13bd025fbe706e56b0fc4db70f8f9334c25dd535",
+    "proportional-verification": "c28c001fb7b6f4d088bdd6a365920a6425c83a58bf58aa33bfd6b9701298d721",
+    "references": "dbbb7b29d1fb5b358e81c825049a3147f70bd630ec394c2e8e53b0c2c0c5b663",
+    "review-seat": "a71437193a2015d01a602d40a6c60af9ecae6179843ce0a63549e972de99d423",
+    "reviewer": "c1b782c6ebe67bbbe9bc59b4c1eb585f32124e03b92efc42032fb7cc50c0c028",
+    "ship": "51d42a24e2593a3f7602fdfe986dca5f7da0cb35ecdecc15fcbdd49ccef16b34",
+    "t3code": "3f136175ff2696edf29d2b72c5a037c22680929dc38d7448410cf6ad177b8671",
+    "technology": "203e77b4adcdc356c66d2c4af3b5ef9a6e9aeee6798b0d7545c02d817619fa8c",
+    "working": "6c58f4e58114d67ff761063c47d2e28ae070881b8806d77069ecb72ab176f071"
+  },
+  "library": "wayof7",
+  "options": {
+    "manifest": ".agent-guidance/project.json"
+  },
+  "overridden": {},
+  "project": "core7send",
+  "revision": "830f5788d5fa39e0fada8df5939c902e1d88e781"
+}

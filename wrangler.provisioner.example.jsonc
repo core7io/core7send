@@ -1,0 +1,35 @@
+// Production self-hosting template for the Core7 Send private provisioning Worker.
+// Copy to wrangler.provisioner.local.jsonc (gitignored) or keep in a private config overlay repo.
+// Must remain private: no workers.dev URL, preview URL, custom route, or separate cron trigger.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "core7send-provisioner",
+  "account_id": "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID",
+  "main": "src/provisioner.ts",
+  "compatibility_date": "2026-08-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "core7send",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": [] },
+  "vars": {
+    "DELIVERY_MODE": "capture",
+    "PROVISIONING_MODE": "ses",
+    "AWS_REGION": "us-east-1",
+    "AWS_ACCOUNT_ID": "REPLACE_WITH_AWS_ACCOUNT_ID",
+    "SES_CONFIGURATION_SET": "core7send"
+  },
+  // Required secrets (set via stdin with `pnpm exec wrangler secret put <NAME>` or `wrangler secret bulk`):
+  // - AWS_ACCESS_KEY_ID & AWS_SECRET_ACCESS_KEY: credentials for ProvisionerUser (no SendEmail/IAM grants)
+  // - DNS_SECRET_KEY: 32 random bytes (base64) sealing tenant Cloudflare DNS tokens at rest
+  "secrets": {
+    "required": ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "DNS_SECRET_KEY"]
+  }
+}

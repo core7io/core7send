@@ -1,0 +1,63 @@
+{
+  "name": "@core7send/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client for the core7send API, webhook verification, and an EmDash email provider plugin.",
+  "license": "Apache-2.0",
+  "homepage": "https://core7.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/core7io/core7send.git",
+    "directory": "packages/client"
+  },
+  "bugs": {
+    "url": "https://github.com/core7io/core7send/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@core7send/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./emdash": {
+      "@core7send/source": "./src/emdash.ts",
+      "types": "./dist/emdash.d.ts",
+      "default": "./dist/emdash.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepack": "tsc -p tsconfig.build.json"
+  },
+  "peerDependencies": {
+    "emdash": ">=0.40.0 <2"
+  },
+  "peerDependenciesMeta": {
+    "emdash": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "emdash": "1.7.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./emdash": {
+        "types": "./dist/emdash.d.ts",
+        "default": "./dist/emdash.js"
+      }
+    }
+  }
+}

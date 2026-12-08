@@ -1,0 +1,62 @@
+{
+  "name": "core7send",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Self-hosted transactional email service on Cloudflare Workers, D1, and Amazon SES — with per-tenant isolation, durable outbox, SDK, and MCP server.",
+  "homepage": "https://core7.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/core7io/core7send.git"
+  },
+  "bugs": {
+    "url": "https://github.com/core7io/core7send/issues"
+  },
+  "keywords": [
+    "cloudflare",
+    "cloudflare-workers",
+    "d1",
+    "amazon-ses",
+    "email",
+    "transactional-email",
+    "mcp",
+    "self-hosted",
+    "hono",
+    "typescript"
+  ],
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=24.21.0 <25"
+  },
+  "scripts": {
+    "check": "biome check --error-on-warnings",
+    "format": "biome check --write",
+    "contracts": "node scripts/contracts.ts",
+    "contracts:check": "node scripts/contracts.ts --check",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && pnpm -r --filter \"./packages/*\" typecheck",
+    "test": "vitest run && vitest run --config vitest.cli.config.ts && pnpm -r --filter \"./packages/*\" test",
+    "verify": "biome check --error-on-warnings && pnpm contracts:check && pnpm typecheck && pnpm test",
+    "dev": "wrangler dev",
+    "db:migrate:local": "wrangler d1 migrations apply core7send --local",
+    "c7send": "node src/cli/main.ts",
+    "proof:local": "node scripts/proof/local.ts"
+  },
+  "dependencies": {
+    "@core7send/contracts": "workspace:*",
+    "aws4fetch": "1.0.20",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@cloudflare/vitest-plugin": "1.10.4",
+    "@cloudflare/workers-types": "5.20261205.1",
+    "@core7send/client": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.1"
+  }
+}

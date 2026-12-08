@@ -1,0 +1,4 @@
+interface:
+  display_name: "Core7send MCP"
+  short_description: "Send and inspect email with the Core7send MCP server"
+  default_prompt: "Use $core7send-mcp to send an authorized email and check its delivery status."

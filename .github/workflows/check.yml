@@ -1,0 +1,43 @@
+name: Checks
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths-ignore:
+      - ".agent-guidance/**"
+      - ".agents/skills/**"
+      - ".claude/skills/**"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - ".agent-guidance/**"
+      - ".agents/skills/**"
+      - ".claude/skills/**"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+
+jobs:
+  check:
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - run: pnpm proof:local

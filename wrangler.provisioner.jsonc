@@ -1,0 +1,26 @@
+// Local development and capture-mode configuration for the private provisioning Worker.
+// For self-hosted production deployment, copy wrangler.provisioner.example.jsonc or use a private config overlay (see docs/SELF_HOSTING.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "core7send-provisioner-local",
+  "main": "src/provisioner.ts",
+  "compatibility_date": "2026-08-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "core7send",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "DELIVERY_MODE": "capture",
+    "PROVISIONING_MODE": "capture",
+    "AWS_REGION": "us-east-1",
+    "AWS_ACCOUNT_ID": "",
+    "SES_CONFIGURATION_SET": "core7send"
+  }
+}

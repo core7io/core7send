@@ -1,0 +1,31 @@
+// Local development and capture-mode Worker configuration.
+// It never sends mail because DELIVERY_MODE is "capture".
+// For self-hosted production deployment, copy wrangler.example.jsonc or use a private config overlay (see docs/SELF_HOSTING.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "core7send",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-08-15",
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "core7send",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  "vars": {
+    "DELIVERY_MODE": "capture",
+    "AWS_REGION": "us-east-1",
+    "AWS_ACCOUNT_ID": "",
+    "SES_CONFIGURATION_SET": "core7send",
+    "SES_EVENTS_DLQ_URL": ""
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "@core7send/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local stdio MCP server for core7send: transactional email, delivery status, domains, queued cancellation, and request logs.",
+  "license": "Apache-2.0",
+  "homepage": "https://core7.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/core7io/core7send.git",
+    "directory": "packages/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/core7io/core7send/issues"
+  },
+  "type": "module",
+  "bin": {
+    "core7send-mcp": "./dist/core7send-mcp.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepack": "node build.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@core7send/client": "workspace:*",
+    "@core7send/contracts": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,1365 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "core7send application API",
+    "version": "1.0.0",
+    "description": "Transactional email for applications and agents. Each credential is scoped on the server to one project, its operations, and the domains it may send from; no request field can change them. Every error has the ErrorBody shape, with a code from x-core7send-errors."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/v1/messages/{id}/cancel": {
+      "post": {
+        "operationId": "cancelMessage",
+        "summary": "Cancel queued mail",
+        "description": "Stops queued mail atomically before dispatch. Repeats return the cancelled message. A cancelled message has status failed and error cancelled_by_application. Dispatching, uncertain, sent and other final messages cannot be recalled.",
+        "security": [
+          {
+            "bearer": [
+              "messages:cancel"
+            ]
+          }
+        ],
+        "x-core7send-scope": "messages:cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The message to cancel.",
+            "schema": {
+              "type": "string",
+              "description": "core7send's message id, msg_ and 26 characters."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cancelled message.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: No credential, or one core7send doesn't recognize.\n\n`token_revoked`: The credential was revoked. It needs replacing.\n\n`token_expired`: The credential expired. It needs replacing.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: The credential lacks the scope this operation needs.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No such message for this credential's project, or no such route.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`message_not_cancellable`: The message has crossed dispatch or is already final. It cannot be recalled.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something failed in core7send. A send may or may not have been accepted: retry with the same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/logs": {
+      "get": {
+        "operationId": "listLogs",
+        "summary": "Read operational logs",
+        "description": "Only this credential's logs, newest first. Follow next as before; logs are retained 30 days.",
+        "security": [
+          {
+            "bearer": [
+              "logs:read"
+            ]
+          }
+        ],
+        "x-core7send-scope": "logs:read",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "The next cursor from a previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1 to 100; default 50.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A redacted page.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: A field is missing or invalid; the message names it. Fix the request.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: No credential, or one core7send doesn't recognize.\n\n`token_revoked`: The credential was revoked. It needs replacing.\n\n`token_expired`: The credential expired. It needs replacing.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: The credential lacks the scope this operation needs.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something failed in core7send. A send may or may not have been accepted: retry with the same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "post": {
+        "operationId": "sendEmail",
+        "summary": "Send an email",
+        "description": "Accepts one transactional email durably and queues it for the provider. 202 means it was accepted now; 200 means this key was already accepted with this exact request, and the original is returned. Acceptance is not provider acceptance (status sent) and not delivery (delivery delivered). With no answer, a timeout or any 5xx, the outcome is unknown: retry with the same key, which can never create a second message.",
+        "security": [
+          {
+            "bearer": [
+              "messages:send"
+            ]
+          }
+        ],
+        "x-core7send-scope": "messages:send",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "The business operation's key. Reuse it on every retry of this email.",
+            "schema": {
+              "$ref": "#/components/schemas/IdempotencyKey"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already accepted with this key and request.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted durably: queued, suppressed, or held when the project's screened mail is paused.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_json`: The body is not JSON in UTF-8.\n\n`invalid_request`: A field is missing or invalid; the message names it. Fix the request.\n\n`idempotency_key_required`: The Idempotency-Key header is missing or not 1 to 255 printable ASCII characters.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: No credential, or one core7send doesn't recognize.\n\n`token_revoked`: The credential was revoked. It needs replacing.\n\n`token_expired`: The credential expired. It needs replacing.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: The credential lacks the scope this operation needs.\n\n`project_paused`: The operator paused the project. Hold the mail until it is resumed.\n\n`tenant_paused`: The operator paused the tenant. Hold the mail until it is resumed.\n\n`tenant_held`: The provider paused the tenant, or its setup needs the operator. Live credentials only.\n\n`tenant_not_connected`: The tenant has no provider account yet, and this deployment sends. Live credentials only.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`idempotency_conflict`: The key was already used with a different request. Use a new key only for new work.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: The body is over 1 MiB, or text and html together over 512 KiB.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`recipient_invalid`: The recipient is not a valid address.\n\n`domain_not_allowed`: The from domain is not a sending domain of the credential's project.\n\n`domain_not_permitted`: The credential may not send from this domain.\n\n`domain_not_verified`: The from domain is not verified yet. Live credentials only.\n\n`domain_not_associated`: This deployment sends, and the domain isn't set up with the tenant's provider account yet. Live credentials only.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`daily_limit_exceeded`: The project's 24-hour limit is reached. Retry after Retry-After, same key.\n\n`token_daily_limit_exceeded`: The credential's 24-hour limit is reached. Retry after Retry-After, same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "retry-after": {
+                "description": "Seconds until the limit has room again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something failed in core7send. A send may or may not have been accepted: retry with the same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "findMessages",
+        "summary": "Find a message by idempotency key",
+        "description": "The message accepted under a key in the credential's project, if any. Use it to recover after a lost answer without sending the content again. An empty list means no message was accepted under the key: sending with it is then the first acceptance. The key goes in a header, as on a send, so it never appears in a URL or a request log.",
+        "security": [
+          {
+            "bearer": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-core7send-scope": "messages:read",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "The key to look up.",
+            "schema": {
+              "$ref": "#/components/schemas/IdempotencyKey"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zero or one message.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`idempotency_key_required`: The Idempotency-Key header is missing or not 1 to 255 printable ASCII characters.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: No credential, or one core7send doesn't recognize.\n\n`token_revoked`: The credential was revoked. It needs replacing.\n\n`token_expired`: The credential expired. It needs replacing.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: The credential lacks the scope this operation needs.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something failed in core7send. A send may or may not have been accepted: retry with the same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages/{id}": {
+      "get": {
+        "operationId": "getMessage",
+        "summary": "Get a message's status",
+        "description": "A message of the credential's project. Another project's id is not found.",
+        "security": [
+          {
+            "bearer": [
+              "messages:read"
+            ]
+          }
+        ],
+        "x-core7send-scope": "messages:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The message id from the send answer.",
+            "schema": {
+              "type": "string",
+              "description": "core7send's message id, msg_ and 26 characters."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: No credential, or one core7send doesn't recognize.\n\n`token_revoked`: The credential was revoked. It needs replacing.\n\n`token_expired`: The credential expired. It needs replacing.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: The credential lacks the scope this operation needs.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No such message for this credential's project, or no such route.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something failed in core7send. A send may or may not have been accepted: retry with the same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/domains": {
+      "get": {
+        "operationId": "listDomains",
+        "summary": "List sending domains",
+        "description": "The project's sending domains this credential may send from, and whether it can send from each now.",
+        "security": [
+          {
+            "bearer": [
+              "domains:read"
+            ]
+          }
+        ],
+        "x-core7send-scope": "domains:read",
+        "responses": {
+          "200": {
+            "description": "The domains.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: No credential, or one core7send doesn't recognize.\n\n`token_revoked`: The credential was revoked. It needs replacing.\n\n`token_expired`: The credential expired. It needs replacing.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: The credential lacks the scope this operation needs.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something failed in core7send. A send may or may not have been accepted: retry with the same key.",
+            "headers": {
+              "x-request-id": {
+                "description": "The request's id. Quote it when reporting a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Scope": {
+        "type": "string",
+        "enum": [
+          "messages:send",
+          "messages:read",
+          "domains:read",
+          "messages:cancel",
+          "logs:read"
+        ],
+        "description": "What an application credential may do. messages:send sends; messages:read reads a message's status; domains:read lists the sending domains; messages:cancel cancels queued mail; logs:read reads this credential's operational logs."
+      },
+      "IdempotencyKey": {
+        "type": "string",
+        "pattern": "^[\\x21-\\x7e]{1,255}$",
+        "description": "Names the business operation, such as one order's confirmation, never one attempt. 1 to 255 printable ASCII characters, unique per project. Retrying with the same key and the same request returns the original message."
+      },
+      "SendEmailRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320,
+            "description": "An address, or `Name <address>`, on a verified domain of the credential's project that the credential may send from."
+          },
+          "to": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320,
+            "description": "Exactly one recipient address."
+          },
+          "reply_to": {
+            "description": "One address, or a list of up to 5.",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 320
+              },
+              {
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 320
+                }
+              }
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 998,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "text": {
+            "description": "Plain-text body. text and html: at least one.",
+            "type": "string"
+          },
+          "html": {
+            "description": "HTML body. text and html together: at most 512 KiB of UTF-8.",
+            "type": "string"
+          },
+          "headers": {
+            "description": "Up to 10 extra X- headers. X-SES- headers are refused.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^X-(?![Ss][Ee][Ss]-)[A-Za-z0-9-]{1,64}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 998,
+              "pattern": "^[^\\r\\n]*$"
+            }
+          },
+          "tags": {
+            "description": "Up to 5 name/value pairs, returned in provider events.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^(?!c7s)[A-Za-z0-9_-]{1,64}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          "not_after": {
+            "description": "The dispatch deadline. Mail not handed to the provider by then is expired, never sent late. Defaults to 24 hours after acceptance; at most 7 days.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "sensitive": {
+            "description": "For sign-in, reset or download links: the content is dropped as soon as the message is final, and operators never see its subject or body.",
+            "type": "boolean"
+          },
+          "screen": {
+            "description": "visitor_content: a stranger, such as a website visitor, chose some of this content. Where the operator has turned on the project's content screen, core7send checks it for spam before sending and holds what it judges spam (status held, error screen_spam). Leave it out for mail the application wrote itself.",
+            "type": "string",
+            "enum": [
+              "visitor_content"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "subject"
+        ],
+        "additionalProperties": false,
+        "description": "A transactional email to one recipient."
+      },
+      "MessageStatusValue": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "dispatching",
+          "sent",
+          "failed",
+          "suppressed",
+          "uncertain",
+          "expired",
+          "captured",
+          "held"
+        ],
+        "description": "The handoff to the provider. queued: accepted by core7send and waiting to be sent. dispatching: an attempt is in progress. sent: the provider accepted it, which is not delivery. failed: the provider refused it, or retries ran out. suppressed: the recipient bounced or complained before, so it was not sent. uncertain: the provider may have accepted it; it is never resent automatically. expired: not sent before not_after. captured: recorded and never sent (a test credential or a non-sending deployment). held: core7send's content screen kept it from sending (error screen_spam: judged spam; screen_paused: the project's screened mail is paused after a surge). It is sent only if the operator releases it, and expires at not_after otherwise."
+      },
+      "DeliveryEvent": {
+        "type": "string",
+        "enum": [
+          "delayed",
+          "delivered",
+          "bounced",
+          "complained"
+        ],
+        "description": "The latest fact the provider reported about the recipient. It only moves forward: delayed, then delivered, bounced or complained."
+      },
+      "MessageStatus": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "core7send's message id, msg_ and 26 characters."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "The key the message was accepted under."
+          },
+          "status": {
+            "$ref": "#/components/schemas/MessageStatusValue"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test": {
+            "type": "boolean",
+            "description": "True when it was accepted with a test credential."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When core7send accepted the message."
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the provider accepted it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The dispatch deadline."
+          },
+          "provider_message_id": {
+            "description": "The provider's id, once sent.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "Why it failed, expired or waits, as a code such as recipient_suppressed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "idempotency_key",
+          "status",
+          "delivery",
+          "test",
+          "created_at",
+          "sent_at",
+          "not_after",
+          "provider_message_id",
+          "error"
+        ],
+        "description": "A message's current state. Status is the handoff; delivery is the recipient."
+      },
+      "MessageList": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageStatus"
+            }
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "description": "Messages matching a filter. An idempotency key matches at most one."
+      },
+      "Domain": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The domain mail is sent from."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "verified",
+              "failed"
+            ],
+            "description": "Verification of the domain with the provider."
+          },
+          "mail_from_domain": {
+            "type": "string",
+            "description": "The bounce (MAIL FROM) subdomain."
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was first verified."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When verification was last checked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sendable": {
+            "type": "boolean",
+            "description": "True when this credential may send from the domain now: it has messages:send, and for a live credential the domain is verified and, where the deployment sends, set up with the tenant's provider account. A paused project or tenant is not reflected."
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "mail_from_domain",
+          "verified_at",
+          "checked_at",
+          "sendable"
+        ],
+        "description": "A sending domain this credential may use."
+      },
+      "DomainList": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Domain"
+            }
+          }
+        },
+        "required": [
+          "domains"
+        ],
+        "description": "The project's sending domains that this credential may send from."
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "A stable code from the error catalog."
+              },
+              "message": {
+                "type": "string",
+                "description": "For people. Don't parse it."
+              },
+              "request_id": {
+                "type": "string",
+                "description": "The request's id, also in the x-request-id header."
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True when the identical request may succeed later with no change: retry with the same idempotency key, after Retry-After when present."
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "request_id",
+              "retryable"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "description": "Every error answer."
+      },
+      "LogEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the request started."
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": "number"
+          },
+          "token_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "request_id",
+          "method",
+          "route",
+          "status",
+          "code",
+          "duration_ms",
+          "token_id",
+          "project_id",
+          "message_id"
+        ],
+        "description": "Redacted operational evidence. No addresses, content, keys, query strings or credentials."
+      },
+      "LogList": {
+        "type": "object",
+        "properties": {
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "logs",
+          "next"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An application credential: `c7s.<token id>.<secret>`."
+      }
+    }
+  },
+  "x-core7send-errors": {
+    "invalid_json": {
+      "status": 400,
+      "retryable": false
+    },
+    "invalid_request": {
+      "status": 400,
+      "retryable": false
+    },
+    "idempotency_key_required": {
+      "status": 400,
+      "retryable": false
+    },
+    "unauthorized": {
+      "status": 401,
+      "retryable": false
+    },
+    "token_revoked": {
+      "status": 401,
+      "retryable": false
+    },
+    "token_expired": {
+      "status": 401,
+      "retryable": false
+    },
+    "insufficient_scope": {
+      "status": 403,
+      "retryable": false
+    },
+    "project_paused": {
+      "status": 403,
+      "retryable": false
+    },
+    "tenant_paused": {
+      "status": 403,
+      "retryable": false
+    },
+    "tenant_held": {
+      "status": 403,
+      "retryable": false
+    },
+    "tenant_not_connected": {
+      "status": 403,
+      "retryable": false
+    },
+    "not_found": {
+      "status": 404,
+      "retryable": false
+    },
+    "idempotency_conflict": {
+      "status": 409,
+      "retryable": false
+    },
+    "payload_too_large": {
+      "status": 413,
+      "retryable": false
+    },
+    "recipient_invalid": {
+      "status": 422,
+      "retryable": false
+    },
+    "domain_not_allowed": {
+      "status": 422,
+      "retryable": false
+    },
+    "domain_not_permitted": {
+      "status": 422,
+      "retryable": false
+    },
+    "domain_not_verified": {
+      "status": 422,
+      "retryable": false
+    },
+    "domain_not_associated": {
+      "status": 422,
+      "retryable": false
+    },
+    "daily_limit_exceeded": {
+      "status": 429,
+      "retryable": true
+    },
+    "token_daily_limit_exceeded": {
+      "status": 429,
+      "retryable": true
+    },
+    "internal_error": {
+      "status": 500,
+      "retryable": true
+    },
+    "message_not_cancellable": {
+      "status": 409,
+      "retryable": false
+    }
+  }
+}

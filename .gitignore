@@ -1,0 +1,22 @@
+# Local credentials and development state
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+wrangler.local.jsonc
+wrangler.provisioner.local.jsonc
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local agent work and OS metadata
+.worktrees/
+.claude/worktrees/
+.DS_Store

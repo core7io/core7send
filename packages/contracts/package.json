@@ -1,0 +1,32 @@
+{
+  "name": "@core7send/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The core7send v1 application API contract: wire schemas, scopes, operations and errors.",
+  "license": "Apache-2.0",
+  "homepage": "https://core7.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/core7io/core7send.git",
+    "directory": "packages/contracts"
+  },
+  "bugs": {
+    "url": "https://github.com/core7io/core7send/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./openapi": "./src/openapi.ts",
+    "./openapi.json": "./openapi.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
