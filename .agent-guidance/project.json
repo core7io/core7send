@@ -1,7 +1,0 @@
-{
-  "format": 1,
-  "id": "core7send",
-  "skills": true,
-  "claude": true,
-  "include": ["api-service"]
-}
