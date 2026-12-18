@@ -246,7 +246,7 @@ pnpm exec wrangler deploy --config wrangler.provisioner.jsonc
 pnpm exec wrangler deploy
 ```
 
-> **Note on D1 migrations:** Keep all files in `migrations/` intact (`0001`–`0006`, `0008`). Migration `0008` rebuilds `messages` to admit the `held` state; take a D1 Time Travel bookmark before applying migrations to a production database.
+> **Note on D1 migrations:** Keep all files in `migrations/` intact (`0001`–`0006`, `0008`–`0009`). Migration `0008` rebuilds `messages` to admit the `held` state; take a D1 Time Travel bookmark before applying migrations to a production database.
 
 ## Day-to-day operations
 

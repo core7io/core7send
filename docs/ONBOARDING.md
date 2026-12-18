@@ -79,6 +79,8 @@ The delivery Worker's minute cron invokes one bounded provisioning step over the
 
 Once `state` reaches `ready`, issue a scoped token via `POST /admin/tokens` (shown once in the response; use `mode: "test"` for capture verification) and pass it privately to the target application.
 
+To let a management workspace issue its sites' tokens itself, without this controller's credentials, create a [connection grant](API.md#workspace-connections) for the ready domains instead (`POST /admin/grants` or `c7send grant create`).
+
 Use `POST /admin/tenants/:id/pause` and `POST /admin/tenants/:id/resume` (`{"reinstate": false}`) for provider-aware tenant holds; SES-disabled tenants stay paused, and reputation findings require explicit `reinstate: true` after review.
 
 ## Controller request example

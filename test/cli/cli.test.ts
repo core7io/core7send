@@ -713,3 +713,159 @@ describe("c7send content screen", () => {
     });
   });
 });
+
+describe("c7send grant", () => {
+  it("creates a workspace connection for exact domains and prints it once", async () => {
+    const w = world();
+    const code = await run(
+      [
+        "grant",
+        "create",
+        "--label",
+        "Agency workspace",
+        "--domains",
+        "shop.example, blog.example",
+        "--site-daily-limit",
+        "200",
+        "--expires-in",
+        "90d",
+      ],
+      w.deps,
+    );
+    expect(code).toBe(0);
+    const call = w.worker.calls.find((c) => c.path === "/admin/grants");
+    expect(call?.body).toEqual({
+      label: "Agency workspace",
+      domains: ["shop.example", "blog.example"],
+      mode: "live",
+      site_daily_limit: 200,
+      expires_at: new Date(w.clock.now + 90 * DAY_MS).toISOString(),
+    });
+    const printed = w.output.join("\n");
+    expect(printed).toContain("not shown again");
+    expect(printed).toContain("c7link.");
+    expect(printed).toContain("at most 200 a day each");
+  });
+
+  it("requires an explicit choice for the site tokens before revoking", async () => {
+    const w = world();
+    await expect(run(["grant", "revoke", "cg_1"], w.deps)).rejects.toThrow(/--site-tokens/);
+    expect(w.worker.calls.filter((c) => c.path.startsWith("/admin/grants"))).toHaveLength(0);
+
+    expect(await run(["grant", "revoke", "cg_1", "--site-tokens", "keep"], w.deps)).toBe(0);
+    expect(w.worker.calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/admin/grants/cg_1/revoke",
+      body: { site_tokens: "keep" },
+    });
+    expect(w.output.join("\n")).toContain("keep sending");
+  });
+});
+
+describe("c7send domain add --grant", () => {
+  async function client(name: string) {
+    const w = world();
+    await run(["tenant", "create", name], w.deps);
+    const [tenantId] = [...w.worker.tenants.keys()] as [string];
+    return { w, projectId: w.worker.addProject(tenantId) };
+  }
+
+  it("approves the registered domain for the grant the operator names, keeping the JSON plan", async () => {
+    const { w, projectId } = await client("Client G");
+    w.worker.addGrant("cg_workspace");
+
+    // The dry run names the grant and approves nothing.
+    expect(
+      await run(
+        ["domain", "add", "new-site.example", "--project", projectId, "--grant", "cg_workspace"],
+        w.deps,
+      ),
+    ).toBe(0);
+    expect(w.output.join("\n")).toContain("will be approved for grant cg_workspace");
+    expect(w.worker.calls.some((c) => c.path === "/admin/grants/cg_workspace/domains")).toBe(false);
+
+    w.output.length = 0;
+    expect(
+      await run(
+        [
+          "domain",
+          "add",
+          "new-site.example",
+          "--project",
+          projectId,
+          "--grant",
+          "cg_workspace",
+          "--yes",
+          "--json",
+        ],
+        w.deps,
+      ),
+    ).toBe(0);
+    const approval = w.worker.calls.find((c) => c.path === "/admin/grants/cg_workspace/domains");
+    expect(approval?.body).toEqual({ domains: ["new-site.example"] });
+    // Approval comes after registration.
+    const order = w.worker.calls.map((c) => `${c.method} ${c.path}`);
+    expect(order.indexOf("POST /admin/grants/cg_workspace/domains")).toBeGreaterThan(
+      order.indexOf("POST /admin/domains"),
+    );
+    const printed = JSON.parse(w.output.join("\n")) as Record<string, unknown>;
+    expect(printed).toMatchObject({
+      mailFromDomain: "bounce.new-site.example",
+      grant: "cg_workspace",
+    });
+    expect(printed.plan).toBeTruthy();
+  });
+
+  it("preserves the plan if approval is uncertain after registration", async () => {
+    const { w, projectId } = await client("Interrupted");
+    w.worker.addGrant("cg_workspace");
+    w.output.length = 0;
+    const original = w.worker.handle.bind(w.worker);
+    w.worker.handle = async (request) => {
+      if (new URL(request.url).pathname === "/admin/grants/cg_workspace/domains")
+        throw new Error("offline");
+      return original(request);
+    };
+    expect(
+      await run(
+        [
+          "domain",
+          "add",
+          "new-site.example",
+          "--project",
+          projectId,
+          "--grant",
+          "cg_workspace",
+          "--yes",
+          "--json",
+        ],
+        w.deps,
+      ),
+    ).toBe(1);
+    expect(JSON.parse(w.output.join("\n"))).toMatchObject({
+      plan: expect.any(Object),
+      approval: "unconfirmed",
+    });
+  });
+
+  it("refuses a revoked or unknown grant before changing anything", async () => {
+    for (const [grant, state] of [
+      ["cg_revoked", "revoked"],
+      ["cg_missing", null],
+    ] as const) {
+      const { w, projectId } = await client(`Client ${grant}`);
+      if (state) w.worker.addGrant(grant, state);
+      const before = w.ses.calls.length;
+      await expect(
+        run(
+          ["domain", "add", "new-site.example", "--project", projectId, "--grant", grant, "--yes"],
+          w.deps,
+        ),
+      ).rejects.toThrow();
+      expect(w.ses.writes(before)).toEqual([]);
+      expect(w.worker.calls.some((c) => c.path === "/admin/domains" && c.method === "POST")).toBe(
+        false,
+      );
+    }
+  });
+});

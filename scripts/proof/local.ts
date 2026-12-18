@@ -218,7 +218,7 @@ async function main(): Promise<number> {
 
   let worker: DevServer | undefined;
   await check(
-    "wrangler dev starts in capture mode on fresh local D1 with migrations 0001-0006 and 0008",
+    "wrangler dev starts in capture mode on fresh local D1 with migrations 0001-0006, 0008 and 0009",
     async () => {
       const applied = await wrangler([
         "d1",
@@ -230,7 +230,7 @@ async function main(): Promise<number> {
         state,
       ]);
       const migrations = new Set(applied.match(/000\d_[a-z_]+\.sql/g) ?? []).size;
-      assert(migrations >= 5, "five migrations applied");
+      assert(migrations >= 8, "eight migrations applied");
       worker = await startWorker({
         root,
         persistTo: state,
@@ -500,6 +500,70 @@ async function prove(
     );
     return { revoked: 1, expired: 1 };
   });
+
+  await check(
+    "connections: a grant lists its domain and issues, replays and revokes a site token",
+    async () => {
+      const grant = await cli<{ id: string; connection: string; origin: string }>([
+        "grant",
+        "create",
+        "--label",
+        "Proof workspace",
+        "--domains",
+        DOMAIN_B,
+      ]);
+      secrets.push(grant.connection, grant.connection.split(".")[3] as string);
+      assert(grant.origin === new URL(base).origin, "the grant is bound to this origin");
+      const connection = async <T = Json>(method: string, path: string, body?: unknown) => {
+        const response = await fetch(`${base}/v1/connections${path}`, {
+          method,
+          headers: {
+            authorization: `Bearer ${grant.connection}`,
+            "content-type": "application/json",
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        return { status: response.status, body: (await response.json()) as T };
+      };
+      const listed = await connection<{
+        mode: string;
+        domains: Array<{ name: string; projectId: string; ready: boolean }>;
+      }>("GET", "/domains");
+      assert(listed.status === 200 && listed.body.mode === "capture", "the grant lists in capture");
+      assert(
+        listed.body.domains.length === 1 &&
+          listed.body.domains[0]?.name === DOMAIN_B &&
+          listed.body.domains[0]?.ready,
+        "only the approved domain, ready",
+      );
+      const request = {
+        siteId: "proof-site",
+        domain: DOMAIN_B,
+        projectId: listed.body.domains[0]?.projectId,
+      };
+      const first = await connection<{ token: string }>("POST", "/sites", request);
+      const again = await connection<{ token: string }>("POST", "/sites", request);
+      secrets.push(first.body.token, first.body.token.split(".")[2] as string);
+      assert(first.status === 200 && again.body.token === first.body.token, "a retry replays");
+      const site = new Core7SendClient({ url: base, token: first.body.token });
+      const sent = await site.sendEmail(email(DOMAIN_B, "site"), { idempotencyKey: key("site") });
+      assert(sent.ok, "the site token sends from its domain");
+      const refused = await site.sendEmail(email(DOMAIN_A, "site-a"), {
+        idempotencyKey: key("site-a"),
+      });
+      assert(!refused.ok && refused.kind === "rejected", "the site token can't send from A");
+      const revoked = await connection("DELETE", "/sites", request);
+      assert(revoked.status === 200, "the workspace revokes the site token");
+      const after = await site.sendEmail(email(DOMAIN_B, "site2"), {
+        idempotencyKey: key("site2"),
+      });
+      assert(!after.ok && after.kind === "rejected" && after.code === "token_revoked", "revoked");
+      await cli(["grant", "revoke", grant.id, "--site-tokens", "revoke"]);
+      const gone = await connection<{ error: { code: string } }>("GET", "/domains");
+      assert(gone.status === 401 && gone.body.error.code === "grant_revoked", "grant revoked");
+      return { checks: 8 };
+    },
+  );
 
   await check("REST: a token's daily cap holds exactly under 40 concurrent sends", async () => {
     const capped = new Core7SendClient({ url: base, token: token("capped") });

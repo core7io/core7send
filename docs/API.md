@@ -176,6 +176,93 @@ Payloads carry IDs and states only—never recipients or content. Signatures fol
 
 Webhook URLs must use HTTPS on port 443 (additional ports allowed via `WEBHOOK_PORTS`), target public hosts (blocking loopback, private, link-local, NAT64, 6to4, Teredo, `.local`, `.internal`, `.home.arpa`), and never follow 3xx redirects. Signing secrets are sealed with AES-GCM at rest and displayed once on set/rotate.
 
+## Workspace connections
+
+A management workspace can run its sites' mail
+without `ADMIN_TOKEN`. The operator creates a **connection grant** for the exact domains the
+workspace may use (`c7send grant create`) and gives it the connection string, shown once:
+
+```
+c7link.<base64url of this deployment's HTTPS origin>.<grant id>.<secret>
+```
+
+The workspace sends the whole string as its bearer (`Authorization: Bearer c7link....`) to the
+origin it names. The grant answers only the three routes below. It can't name a tenant, reach a
+domain it wasn't approved for, issue any scope but `messages:send`, touch DNS or `/admin`, or see
+another grant's tokens. Every answer carries `Cache-Control: no-store`.
+
+- **Origin:** a grant is bound to the HTTPS origin recorded when it was created. A string presented
+  at another origin, or naming another, is refused. Plain HTTP is accepted only on a loopback host
+  (`localhost`, `127.0.0.1`, `[::1]`), for local development.
+- **Approved domains:** each is bound to the project it belonged to at approval. If the domain later
+  belongs to another project, the grant no longer sees it; the operator must remove the approval
+  and approve it again.
+- **Revocation** is final: no route revives a revoked grant. The operator chooses whether the site
+  tokens it issued are revoked with it.
+
+Grant expiry ends workspace access. Issued site tokens keep working until revoked.
+Use `keep` only if you trust everyone who has had the connection string. A holder can
+derive a site token from the connection secret and its token ID. If you suspect a leak,
+revoke the grant with all its site tokens and issue new credentials.
+
+`GET /v1/connections/domains` lists the approved domains and the sites the grant issued tokens for:
+
+```json
+{
+  "mode": "live",
+  "domains": [
+    {
+      "name": "brand.example",
+      "client": "Brand Co",
+      "projectId": "prj_01m3n1j8wv0rb2q3e6fnssdeeq",
+      "ready": true,
+      "dailyLimit": 1000,
+      "used": 12
+    }
+  ],
+  "sites": [{ "siteId": "site_42", "domain": "brand.example", "active": true }]
+}
+```
+
+- `mode` is `live` when the grant's tokens send through SES (`DELIVERY_MODE=ses` and a live grant),
+  otherwise `capture`.
+- `client` is the tenant's name. `dailyLimit` and `used` are the project's 24-hour limit and the
+  messages it accepted in the last 24 hours.
+- `ready` is true when mail from the domain would be accepted now: verified, its project and tenant
+  not paused, and in `live` mode associated with the tenant's SES tenant in good standing.
+
+`POST /v1/connections/sites` with `{"siteId", "domain", "projectId"}` issues the site's token:
+`{"token": "c7s....", "siteId", "domain", "projectId"}`. `siteId` is the workspace's own opaque
+name for the site: 1 to 128 of `A-Z a-z 0-9 _ -`. The token has `messages:send` only, may send from
+that domain only, has the grant's mode and per-token daily cap, and never expires. While the site's
+token for the domain is active, repeating the request answers the same token, so a retry never
+makes another. One grant holds at most 1,000 active site tokens.
+
+`DELETE /v1/connections/sites` with the same JSON body revokes the site's token for the domain and
+answers `{"revoked": true}`, even if already revoked. A paused domain can still be stopped.
+A withdrawn or moved domain returns `403 domain_not_granted`. A later authorized `POST` issues a new token.
+
+| Status | Codes                                                                      |
+| ------ | -------------------------------------------------------------------------- |
+| `400`  | `invalid_json`, `invalid_request` (an unknown field, or a malformed one)   |
+| `401`  | `unauthorized`; `grant_revoked`, `grant_expired` (once the secret matched) |
+| `403`  | `domain_not_granted`: not an approved domain of that project               |
+| `409`  | `domain_unavailable` when the domain is no longer ready or approved        |
+| `409`  | `grant_site_limit`: revoke unused site tokens first                        |
+
+Only the operator approves domains for a grant (`c7send grant create`, `grant approve`, or
+`domain add --grant`); no connection route adds one.
+
+### Testing a workspace client locally
+
+`pnpm proof:connection -- <command>` starts the Worker as it is with `wrangler dev --local` in
+capture mode, seeing the synthetic origin `https://core7send.test` (`--origin-host` to change it)
+while it listens on a loopback port. It creates synthetic tenants, domains and a grant, then runs
+the command with `CORE7SEND_TEST_ORIGIN`, `CORE7SEND_TEST_URL` (where to send what the client would
+send to the origin), `CORE7SEND_TEST_CONNECTION_FILE` (the connection string, readable only by you)
+and `CORE7SEND_TEST_FIXTURE` (which synthetic domains are approved, ready, or not approved), and
+prints what the Worker recorded. Without a command it serves until interrupted.
+
 ## Operator API
 
 See [Backend onboarding](ONBOARDING.md) for `/admin/onboarding`, operations, DNS connections, and provider pause/resume, and [Self-hosting](SELF_HOSTING.md) for private provisioner setup.
@@ -201,32 +288,37 @@ See [Backend onboarding](ONBOARDING.md) for `/admin/onboarding`, operations, DNS
 
 JSON bodies are limited to 16 KiB (256 KiB for suppression import; 4 KiB for retry/pause/resume).
 
-| Route                                                         | Request / response                                                                                                                            |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /admin/tenants`                                         | `{name}` (1–200 chars); `201` local tenant (`binding: null`).                                                                                 |
-| `POST /admin/projects`                                        | `{tenant_id, name, daily_limit?}` (default 1000, max 1,000,000).                                                                              |
-| `GET /admin/projects?tenant_id=`                              | Lists projects with limits, pause state, webhook URL, and content screen status.                                                              |
-| `PATCH /admin/projects/:id`                                   | `{paused?, daily_limit?, webhook_url?, rotate_webhook_secret?, content_screen?}`; returns `{project, webhook_secret}`.                        |
-| `POST /admin/projects/:id/screen/resume`                      | `{release_held?: false}`; resumes screened mail paused by volume breaker and restarts baseline window.                                        |
-| `POST /admin/domains`                                         | `{project_id, name, mail_from_domain, associated?}`; registers domain ownership locally.                                                      |
-| `GET /admin/domains?project_id=`                              | `{domains, reservations}`.                                                                                                                    |
-| `POST /admin/domains/:name/check`                             | Refreshes verification/DKIM/MAIL FROM status from SES.                                                                                        |
-| `GET /admin/domains/:name/removal`                            | Checks whether a domain can be safely removed (`domain_has_messages`, `domain_has_tokens`, `domain_operation_in_flight`, `provisioner_busy`). |
-| `DELETE /admin/domains/:name`                                 | Deletes domain record and remaining operations when safe (`409 domain_in_use` otherwise).                                                     |
-| `POST /admin/tokens`                                          | `{project_id, label?, mode?, scopes?, allowed_domains?, daily_limit?, expires_at?}`; returns token once.                                      |
-| `GET /admin/tokens?project_id=`                               | Lists project tokens with grants, state (`active`, `revoked`, `expired`), and 24h usage.                                                      |
-| `DELETE /admin/tokens/:id`                                    | Revokes a token immediately.                                                                                                                  |
-| `GET /admin/tenants`, `GET /admin/tenants/:id`                | Lists tenants with active binding, queued count, alerts, and recent tenant events.                                                            |
-| `PATCH /admin/tenants/:id`                                    | `{paused}` — toggles operator pause and clears configuration holds on resume.                                                                 |
-| `POST /admin/tenants/:id/binding`                             | Records a created or adopted SES tenant binding (`201`).                                                                                      |
-| `POST /admin/bindings/check`                                  | Dry-runs binding rules without recording (`200` or `409`).                                                                                    |
-| `GET /admin/bindings`                                         | Lists all bindings (including retired ones) for SES identity ownership guards.                                                                |
-| `PATCH /admin/bindings/:id`                                   | Updates recorded reputation policy, planned transition, or suppression scope.                                                                 |
-| `POST /admin/bindings/:id/status`                             | Records SES sending status read back by CLI/poll.                                                                                             |
-| `POST /admin/bindings/:id/retire`                             | Retires a binding (`{"retired": true}`) without deleting SES history.                                                                         |
-| `GET /admin/tenants/:id/suppressions?after=&limit=`           | Paginated tenant suppression export (up to 1,000/page).                                                                                       |
-| `POST /admin/tenants/:id/suppressions/import`                 | Imports up to 500 `{address, reason}` entries while preserving existing entries.                                                              |
-| `GET /admin/alerts[?all=1]`, `POST /admin/alerts/:id/resolve` | Lists or resolves operator alerts.                                                                                                            |
+| Route                                                         | Request / response                                                                                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /admin/tenants`                                         | `{name}` (1–200 chars); `201` local tenant (`binding: null`).                                                                                                      |
+| `POST /admin/projects`                                        | `{tenant_id, name, daily_limit?}` (default 1000, max 1,000,000).                                                                                                   |
+| `GET /admin/projects?tenant_id=`                              | Lists projects with limits, pause state, webhook URL, and content screen status.                                                                                   |
+| `PATCH /admin/projects/:id`                                   | `{paused?, daily_limit?, webhook_url?, rotate_webhook_secret?, content_screen?}`; returns `{project, webhook_secret}`.                                             |
+| `POST /admin/projects/:id/screen/resume`                      | `{release_held?: false}`; resumes screened mail paused by volume breaker and restarts baseline window.                                                             |
+| `POST /admin/domains`                                         | `{project_id, name, mail_from_domain, associated?}`; registers domain ownership locally.                                                                           |
+| `GET /admin/domains?project_id=`                              | `{domains, reservations}`.                                                                                                                                         |
+| `POST /admin/domains/:name/check`                             | Refreshes verification/DKIM/MAIL FROM status from SES.                                                                                                             |
+| `GET /admin/domains/:name/removal`                            | Checks whether a domain can be safely removed (`domain_has_messages`, `domain_has_tokens`, `domain_has_grants`, `domain_operation_in_flight`, `provisioner_busy`). |
+| `DELETE /admin/domains/:name`                                 | Deletes domain record and remaining operations when safe (`409 domain_in_use` otherwise).                                                                          |
+| `POST /admin/tokens`                                          | `{project_id, label?, mode?, scopes?, allowed_domains?, daily_limit?, expires_at?}`; returns token once.                                                           |
+| `GET /admin/tokens?project_id=`                               | Lists project tokens with grants, state (`active`, `revoked`, `expired`), and 24h usage.                                                                           |
+| `DELETE /admin/tokens/:id`                                    | Revokes a token immediately.                                                                                                                                       |
+| `POST /admin/grants`                                          | `{label, domains, origin?, mode?, site_daily_limit?, expires_at?}`; `201` with `connection`, shown once. `origin` defaults to the one called.                      |
+| `GET /admin/grants`, `GET /admin/grants/:id`                  | Grants with their state, approved domains (`in_place: false` once moved), and active site tokens. Never the secret.                                                |
+| `POST /admin/grants/:id/domains`                              | `{domains}` — approves more exact domains (`409 grant_revoked`, `409 grant_domain_moved`).                                                                         |
+| `POST /admin/grants/:id/domains/remove`                       | `{domains, site_tokens: "revoke" \| "keep"}` — withdraws approvals, revoking or keeping their site tokens.                                                         |
+| `POST /admin/grants/:id/revoke`                               | `{site_tokens: "revoke" \| "keep"}` — revokes the grant for good.                                                                                                  |
+| `GET /admin/tenants`, `GET /admin/tenants/:id`                | Lists tenants with active binding, queued count, alerts, and recent tenant events.                                                                                 |
+| `PATCH /admin/tenants/:id`                                    | `{paused}` — toggles operator pause and clears configuration holds on resume.                                                                                      |
+| `POST /admin/tenants/:id/binding`                             | Records a created or adopted SES tenant binding (`201`).                                                                                                           |
+| `POST /admin/bindings/check`                                  | Dry-runs binding rules without recording (`200` or `409`).                                                                                                         |
+| `GET /admin/bindings`                                         | Lists all bindings (including retired ones) for SES identity ownership guards.                                                                                     |
+| `PATCH /admin/bindings/:id`                                   | Updates recorded reputation policy, planned transition, or suppression scope.                                                                                      |
+| `POST /admin/bindings/:id/status`                             | Records SES sending status read back by CLI/poll.                                                                                                                  |
+| `POST /admin/bindings/:id/retire`                             | Retires a binding (`{"retired": true}`) without deleting SES history.                                                                                              |
+| `GET /admin/tenants/:id/suppressions?after=&limit=`           | Paginated tenant suppression export (up to 1,000/page).                                                                                                            |
+| `POST /admin/tenants/:id/suppressions/import`                 | Imports up to 500 `{address, reason}` entries while preserving existing entries.                                                                                   |
+| `GET /admin/alerts[?all=1]`, `POST /admin/alerts/:id/resolve` | Lists or resolves operator alerts.                                                                                                                                 |
 
 ### Messages, suppressions, and operational evidence
 

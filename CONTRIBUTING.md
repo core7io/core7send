@@ -19,6 +19,7 @@ Run the fast gate and local runtime proof before opening a pull request:
 ```sh
 pnpm verify       # Biome check, contract drift check, all typechecks, all unit/integration suites
 pnpm proof:local  # End-to-end local Worker, packed SDK, and installed MCP server proof (capture mode)
+pnpm proof:connection -- <command>  # A local Worker at a synthetic HTTPS origin with a connection grant, for testing a workspace client
 ```
 
 To auto-format files with Biome:

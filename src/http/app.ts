@@ -1,8 +1,8 @@
 /**
- * The Worker's HTTP surface: the application API under /v1, provider events under /ingress, and
- * the operator API under /admin. Every response carries x-request-id, and every error has the
- * same shape. Each request logs one line of ids, classes and timings; never a key, an address, a
- * subject, a body or a credential.
+ * The Worker's HTTP surface: the application API under /v1, delegated workspace connections under
+ * /v1/connections, provider events under /ingress, and the operator API under /admin. Every
+ * response carries x-request-id, and every error has the same shape. Each request logs one line
+ * of ids, classes and timings; never a key, an address, a subject, a body or a credential.
  */
 import { ERRORS, isErrorCode } from "@core7send/contracts";
 import { Hono } from "hono";
@@ -12,6 +12,7 @@ import { ApiError } from "../core/errors.ts";
 import { writeRequestLog } from "../core/logs.ts";
 import { newId } from "../shared/ids.ts";
 import { admin } from "./admin.ts";
+import { connections } from "./connections.ts";
 import type { AppEnv } from "./context.ts";
 import { ingress } from "./ingress.ts";
 import { v1 } from "./v1.ts";
@@ -81,6 +82,7 @@ app.get("/health", (c) =>
   c.json({ ok: true, delivery_mode: c.env.DELIVERY_MODE === "ses" ? "ses" : "capture" }),
 );
 
+app.route("/v1/connections", connections);
 app.route("/v1", v1);
 app.route("/ingress", ingress);
 app.route("/admin", admin);

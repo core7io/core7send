@@ -67,13 +67,53 @@ Keep credentials in your shell only; never commit them or place them in files in
 | `token create --project <id> [--label <text>] [--test] [--scopes <s,...>] [--domains <d,...>] [--daily-limit <n>] [--expires-in <n>d\|h\|m \| --expires-at <time>]` | Issues an application token (printed once). Default scopes: `messages:send,messages:read,domains:read`. Add `messages:cancel` or `logs:read` explicitly when needed.                                                                                                        |
 | `token list --project <id>`                                                                                                                                         | Lists tokens with grants, state (`active`, `revoked`, `expired`), and 24-hour usage.                                                                                                                                                                                        |
 | `token revoke <token-id>`                                                                                                                                           | Revokes a token immediately.                                                                                                                                                                                                                                                |
-| `domain add <domain> --project <id> [--mail-from <label>] [--dmarc-rua <mailto:...>] [--yes]`                                                                       | Creates or adopts the SES identity (2048-bit Easy DKIM), sets MAIL FROM `bounce.<domain>` if absent, writes missing DNS via Cloudflare (or prints records), associates with the tenant's SES tenant, and registers the domain. Refuses domains belonging to another tenant. |
+| `domain add <domain> --project <id> [--mail-from <label>] [--dmarc-rua <mailto:...>] [--grant <grant-id>] [--yes]`                                                  | Creates or adopts the SES identity (2048-bit Easy DKIM), sets MAIL FROM `bounce.<domain>` if absent, writes missing DNS via Cloudflare (or prints records), associates with the tenant's SES tenant, and registers the domain. Refuses domains belonging to another tenant. |
 | `domain remove <domain> [--yes]`                                                                                                                                    | Removes a domain that has never carried mail (see [Removing a domain](#removing-a-domain)).                                                                                                                                                                                 |
 | `domain list [--project <id>]`, `domain check <domain>`                                                                                                             | Lists domains or refreshes SES verification status.                                                                                                                                                                                                                         |
 
+### Workspace connections
+
+A connection grant lets a management workspace list exact domains and issue a
+send-only token per site on them without `CORE7SEND_ADMIN_TOKEN`. See
+[Workspace connections](API.md#workspace-connections).
+
+| Command                                                                                                                                                      | What it does                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grant create --label <text> --domains <d,...> [--test] [--site-daily-limit <n>] [--expires-in <n>d\|h\|m \| --expires-at <time>] [--origin <https-origin>]` | Creates a grant for exactly these domains, bound to `CORE7SEND_URL`'s origin (or `--origin`). Prints the connection string once: give it to the workspace privately. `--test` makes every site token capture. |
+| `grant list`, `grant show <grant-id>`                                                                                                                        | Lists grants with their state, origin, approved domains, and active site tokens.                                                                                                                              |
+| `grant approve <grant-id> --domains <d,...>`                                                                                                                 | Approves more exact domains. A revoked grant can't be extended.                                                                                                                                               |
+| `grant unapprove <grant-id> --domains <d,...> --site-tokens <revoke\|keep>`                                                                                  | Withdraws approvals; `revoke` also revokes the grant's site tokens for those domains.                                                                                                                         |
+| `grant revoke <grant-id> --site-tokens <revoke\|keep>`                                                                                                       | Revokes the grant for good. `revoke` stops every site token it issued; `keep` lets its sites keep sending until their tokens are revoked (`token revoke`).                                                    |
+
+Grant expiry ends workspace access. Issued site tokens keep working until revoked.
+Use `keep` only if you trust everyone who has had the connection string. A holder can
+derive a site token from the connection secret and its token ID. If you suspect a leak,
+revoke the grant with all its site tokens and issue new credentials.
+
+#### A new domain for a workspace
+
+Only the operator approves a domain for a grant: a workspace can list and use what it was given,
+never add to it. To set up a new domain for a connected workspace:
+
+1. **Register it and approve it in one run:**
+   `pnpm c7send domain add <domain> --project <id> --grant <grant-id> --yes --json`. The grant is
+   checked before anything changes; a revoked or unknown grant stops the run. The domain is
+   approved only after it is registered, and the JSON output is the usual plan with `grant` added.
+   Without `CLOUDFLARE_API_TOKEN`, no DNS is written: the plan's `create` steps are the records to
+   publish.
+   If approval cannot be confirmed after registration, the command exits with an error and
+   preserves the plan with `approval: "unconfirmed"`. Check the grant before retrying approval.
+2. **Publish the missing records** through the owner's DNS automation or at the domain's DNS host.
+   Review conflicting records before making changes.
+3. **Wait for verification.** core7send checks pending domains every few minutes
+   (`c7send domain check <domain>` checks now). The workspace sees the domain at once in
+   `GET /v1/connections/domains`, with `ready: false` until it is verified and associated.
+
+If the domain was registered without `--grant`, approve it with `grant approve` instead.
+
 ### Removing a domain
 
-`domain remove` reverses `domain add` for domains with no sent/accepted messages, no active domain-scoped tokens, and no in-flight onboarding operations:
+`domain remove` reverses `domain add` for domains with no sent/accepted messages, no active domain-scoped tokens, no unrevoked grant approving them, and no in-flight onboarding operations:
 
 1. Checks `GET /admin/domains/:name/removal` and reads SES tenant associations via `ListResourceTenants`.
 2. Disassociates the identity from the tenant's own SES tenants.

@@ -396,6 +396,7 @@ export class FakeWorker {
   statuses: Array<{ binding: string; status: string }> = [];
   /** What `GET /admin/domains/:name/removal` reports stops a removal; the Worker tests prove each. */
   removalRefusals: Array<{ code: string; message: string }> = [];
+  grants: Array<Record<string, unknown>> = [];
   private counter = 0;
 
   addTenant(name: string): string {
@@ -403,6 +404,11 @@ export class FakeWorker {
     const id = `ten_${String(this.counter).padStart(26, "0")}`;
     this.tenants.set(id, { id, name, paused: false });
     return id;
+  }
+
+  /** A grant as `POST /admin/grants` records it, for `domain add --grant`. */
+  addGrant(id: string, state = "active"): void {
+    this.grants.push({ id, label: "Synthetic workspace", state, domains: [] });
   }
 
   addProject(tenantId: string): string {
@@ -595,6 +601,49 @@ export class FakeWorker {
         allowed_domains: body?.allowed_domains ?? null,
         daily_limit: body?.daily_limit ?? null,
         expires_at: body?.expires_at ?? null,
+      });
+    }
+    if (request.method === "POST" && path === "/admin/grants") {
+      // The Worker's view of a grant it created; the service tests prove the grant itself.
+      const domains = ((body?.domains ?? []) as string[]).map((name) => ({
+        name,
+        project_id: "prj_00000000000000000000000001",
+        in_place: true,
+      }));
+      const grant = {
+        connection: "c7link.aHR0cHM6Ly9jb3JlN3NlbmQudGVzdA.cg_00000000000000000000000001.synthetic",
+        id: "cg_00000000000000000000000001",
+        label: body?.label,
+        origin: body?.origin ?? WORKER,
+        state: "active",
+        mode: body?.mode,
+        site_daily_limit: body?.site_daily_limit ?? null,
+        expires_at: body?.expires_at ?? null,
+        domains,
+        active_site_tokens: 0,
+      };
+      this.grants.push(grant);
+      return ok(grant);
+    }
+    if (request.method === "GET" && /^\/admin\/grants\/[^/]+$/.test(path)) {
+      const grant = this.grants.find((g) => g.id === parts[2]);
+      return grant ? ok(grant) : refusal(404, "not_found", "Unknown grant");
+    }
+    if (request.method === "POST" && /^\/admin\/grants\/[^/]+\/domains$/.test(path)) {
+      const grant = this.grants.find((g) => g.id === parts[2]);
+      if (!grant) return refusal(404, "not_found", "Unknown grant");
+      if (grant.state !== "active") return refusal(409, "grant_revoked");
+      const domains = grant.domains as Array<Record<string, unknown>>;
+      for (const name of (body?.domains ?? []) as string[]) {
+        if (!domains.some((d) => d.name === name)) domains.push({ name, in_place: true });
+      }
+      return ok(grant);
+    }
+    if (request.method === "POST" && /^\/admin\/grants\/[^/]+\/revoke$/.test(path)) {
+      return ok({
+        revoked: true,
+        revoked_at: "2026-09-29T12:00:00.000Z",
+        site_tokens_revoked: body?.site_tokens === "revoke" ? 2 : 0,
       });
     }
     if (request.method === "PATCH" && path.startsWith("/admin/projects/")) {

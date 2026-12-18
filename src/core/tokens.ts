@@ -114,6 +114,8 @@ export async function issueToken(
     allowed_domains: domains === null ? null : JSON.stringify(domains),
     daily_limit: grants.dailyLimit,
     expires_at: grants.expiresAt,
+    grant_id: null,
+    site_id: null,
   };
   await db
     .prepare(
@@ -205,6 +207,8 @@ export function tokenView(row: TokenRow, now: number, usedLast24h?: number) {
     expires_at: iso(row.expires_at),
     created_at: iso(row.created_at),
     revoked_at: iso(row.revoked_at),
+    grant_id: row.grant_id ?? null,
+    site_id: row.site_id ?? null,
     ...(usedLast24h === undefined ? {} : { used_last_24h: usedLast24h }),
   };
 }

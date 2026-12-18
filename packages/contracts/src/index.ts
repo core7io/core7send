@@ -1,3 +1,16 @@
+export {
+  CONNECTION_PREFIX,
+  ConnectionDomain,
+  ConnectionDomainList,
+  ConnectionMode,
+  ConnectionSite,
+  GrantId,
+  SiteId,
+  SiteToken,
+  SiteTokenRequest,
+  SiteTokenRevoked,
+  SiteTokenRevokeRequest,
+} from "./connections.ts";
 export { ERRORS, type ErrorCode, type ErrorSpec, isErrorCode } from "./errors.ts";
 export { OPERATIONS, type Operation, type OperationId } from "./operations.ts";
 export {
