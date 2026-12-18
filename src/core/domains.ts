@@ -148,8 +148,9 @@ export async function checkDueDomains(
 /**
  * What stops a domain's removal, each a subquery that finds it: `?1` is the domain, `?2` now.
  * Mail from it keeps its record as evidence; a token limited to it would be left with a domain it
- * can't send from; an unfinished provisioning operation would register it again; and a running
- * provisioning step (the global lease) may be about to.
+ * can't send from; an unfinished provisioning operation would register it again; a running
+ * provisioning step (the global lease) may be about to; and a connection grant that approved it
+ * would see the name again if another project registered it.
  */
 const REMOVAL_BLOCKERS = {
   messages: "SELECT id FROM messages WHERE from_domain = ?1",
@@ -158,6 +159,9 @@ const REMOVAL_BLOCKERS = {
   operations: `SELECT id, state FROM provisioning_operations
     WHERE domain = ?1 AND state NOT IN ('ready', 'blocked', 'cancelled')`,
   lease: "SELECT owner FROM provisioning_lock WHERE lease_until > ?2",
+  grants: `SELECT g.id FROM connection_grant_domains gd
+    JOIN connection_grants g ON g.id = gd.grant_id
+    WHERE gd.domain = ?1 AND g.revoked_at IS NULL`,
 } as const;
 const REMOVAL_GUARD = Object.values(REMOVAL_BLOCKERS)
   .map((query) => `NOT EXISTS (${query})`)
@@ -183,7 +187,7 @@ export async function domainRemoval(
     .first<DomainRow>();
   if (!row) throw new ApiError(404, "not_found", "Unknown domain");
   // Each statement binds only the parameters it uses; the lease's is now, alone.
-  const [messages, tokens, inFlight, lease, operations] = await db.batch([
+  const [messages, tokens, inFlight, lease, operations, grants] = await db.batch([
     db.prepare(`SELECT COUNT(*) AS n FROM (${REMOVAL_BLOCKERS.messages})`).bind(name),
     db.prepare(`${REMOVAL_BLOCKERS.tokens} ORDER BY t.id`).bind(name),
     db.prepare(`${REMOVAL_BLOCKERS.operations} ORDER BY id`).bind(name),
@@ -191,6 +195,7 @@ export async function domainRemoval(
     db
       .prepare("SELECT id, state FROM provisioning_operations WHERE domain = ? ORDER BY id")
       .bind(name),
+    db.prepare(`${REMOVAL_BLOCKERS.grants} ORDER BY g.id`).bind(name),
   ]);
   const refusals: DomainRemoval["refusals"] = [];
   const sent = (messages?.results[0] as { n: number } | undefined)?.n ?? 0;
@@ -211,6 +216,13 @@ export async function domainRemoval(
     refusals.push({
       code: "domain_operation_in_flight",
       message: `Provisioning operation ${op.id} is ${op.state} for ${name} and would register it again.`,
+    });
+  }
+  const grantIds = (grants?.results ?? []).map((g) => (g as { id: string }).id);
+  if (grantIds.length > 0) {
+    refusals.push({
+      code: "domain_has_grants",
+      message: `Connection grant(s) ${grantIds.join(", ")} approve ${name}; remove the approval first.`,
     });
   }
   if ((lease?.results.length ?? 0) > 0) {

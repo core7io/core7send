@@ -40,7 +40,8 @@
     "dev": "wrangler dev",
     "db:migrate:local": "wrangler d1 migrations apply core7send --local",
     "c7send": "node src/cli/main.ts",
-    "proof:local": "node scripts/proof/local.ts"
+    "proof:local": "node scripts/proof/local.ts",
+    "proof:connection": "node scripts/proof/connection.ts"
   },
   "dependencies": {
     "@core7send/contracts": "workspace:*",

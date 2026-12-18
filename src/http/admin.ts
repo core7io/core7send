@@ -23,6 +23,15 @@ import {
   updateProject,
 } from "../core/admin.ts";
 import {
+  approveDomains,
+  createGrant,
+  type GrantRow,
+  getGrant,
+  grantView,
+  removeDomains,
+  revokeGrant,
+} from "../core/connections.ts";
+import {
   checkDomain,
   type DomainRemoval,
   domainRemoval,
@@ -655,6 +664,89 @@ admin.get("/tokens", async (c) => {
 admin.delete("/tokens/:id", async (c) => {
   await revokeToken(c.env.DB, c.req.param("id"), Date.now());
   return c.json({ revoked: true });
+});
+
+// Connection grants: delegated, revocable authority for one management workspace over exact
+// domains (src/core/connections.ts). The connection string is answered once, on creation.
+const siteTokenFate = z.enum(["revoke", "keep"]);
+
+admin.post("/grants", async (c) => {
+  const body = parseBody(
+    z.strictObject({
+      label: z.string().max(200),
+      domains: z.array(z.string().max(253)).min(1).max(500),
+      origin: z.string().max(300).optional(),
+      mode: z.enum(["live", "test"]).optional(),
+      site_daily_limit: z.number().int().positive().nullable().optional(),
+      expires_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    }),
+    await readJson(c.req.raw, MAX_ADMIN_BODY),
+  );
+  const now = Date.now();
+  const created = await createGrant(
+    c.env.DB,
+    {
+      label: body.label,
+      // By default, the origin the operator reached: the one the workspace will call.
+      origin: body.origin ?? new URL(c.req.url).origin,
+      domains: body.domains,
+      mode: body.mode ?? "live",
+      siteDailyLimit: body.site_daily_limit ?? null,
+      expiresAt: body.expires_at ? Date.parse(body.expires_at) : null,
+    },
+    now,
+  );
+  return c.json(
+    { connection: created.connection, ...(await grantView(c.env.DB, created.row, now)) },
+    201,
+  );
+});
+
+admin.get("/grants", async (c) => {
+  const now = Date.now();
+  const { results } = await c.env.DB.prepare(
+    "SELECT * FROM connection_grants ORDER BY created_at",
+  ).all<GrantRow>();
+  const grants = [];
+  for (const row of results) grants.push(await grantView(c.env.DB, row, now));
+  return c.json({ grants });
+});
+
+admin.get("/grants/:id", async (c) =>
+  c.json(await grantView(c.env.DB, await getGrant(c.env.DB, c.req.param("id")), Date.now())),
+);
+
+admin.post("/grants/:id/domains", async (c) => {
+  const body = parseBody(
+    z.strictObject({ domains: z.array(z.string().max(253)).min(1).max(500) }),
+    await readJson(c.req.raw, MAX_ADMIN_BODY),
+  );
+  const now = Date.now();
+  await approveDomains(c.env.DB, c.req.param("id"), body.domains, now);
+  return c.json(await grantView(c.env.DB, await getGrant(c.env.DB, c.req.param("id")), now));
+});
+
+admin.post("/grants/:id/domains/remove", async (c) => {
+  const body = parseBody(
+    z.strictObject({
+      domains: z.array(z.string().max(253)).min(1).max(500),
+      site_tokens: siteTokenFate,
+    }),
+    await readJson(c.req.raw, MAX_ADMIN_BODY),
+  );
+  const now = Date.now();
+  const id = c.req.param("id");
+  const result = await removeDomains(c.env.DB, id, body.domains, body.site_tokens, now);
+  return c.json({ ...result, grant: await grantView(c.env.DB, await getGrant(c.env.DB, id), now) });
+});
+
+admin.post("/grants/:id/revoke", async (c) => {
+  const body = parseBody(
+    z.strictObject({ site_tokens: siteTokenFate }),
+    await readJson(c.req.raw, 4 * KIB),
+  );
+  const result = await revokeGrant(c.env.DB, c.req.param("id"), body.site_tokens, Date.now());
+  return c.json({ revoked: true, ...result });
 });
 
 admin.get("/messages", async (c) => {

@@ -59,7 +59,18 @@ Commands:
                                              Scopes: messages:send, messages:read, domains:read
                                              (default all three); domains: the project's (default all)
   token list --project <id> | token revoke <token-id>
-  domain add <domain> --project <id> [--mail-from <label>] [--dmarc-rua <mailto:...>] [--yes]
+  grant create --label <text> --domains <d,...> [--test] [--site-daily-limit <n>]
+               [--expires-in <n>d|h|m | --expires-at <iso time>] [--origin <https-origin>]
+                                             A workspace connection for exact domains; it may
+                                             list them and issue send-only site tokens on them
+  grant list | grant show <grant-id>
+  grant approve <grant-id> --domains <d,...>
+  grant unapprove <grant-id> --domains <d,...> --site-tokens <revoke|keep>
+  grant revoke <grant-id> --site-tokens <revoke|keep>
+                                             Final; revoke or keep the site tokens it issued
+  domain add <domain> --project <id> [--mail-from <label>] [--dmarc-rua <mailto:...>]
+             [--grant <grant-id>] [--yes]
+                                             --grant: approve it for that workspace once registered
   domain remove <domain> [--yes]             Only a domain that never carried mail; DNS is untouched
   domain list [--project <id>] | domain check <domain>
   messages list [--project <id>] [--state <state>] [--limit <n>]
@@ -125,6 +136,42 @@ function expiry(expiresIn: string | undefined, expiresAt: string | undefined, no
   return new Date(now + amount * (UNIT_MS[match[2] as string] as number)).toISOString();
 }
 
+interface GrantView {
+  id: string;
+  label: string;
+  origin: string;
+  state: string;
+  mode: string;
+  site_daily_limit: number | null;
+  expires_at: string | null;
+  domains: Array<{ name: string; project_id: string; in_place: boolean }>;
+  active_site_tokens: number;
+}
+
+function siteTokenFate(value: string | undefined): "revoke" | "keep" {
+  if (value !== "revoke" && value !== "keep") {
+    throw new CliError(
+      "--site-tokens is required: revoke (stop every site token the grant issued for it) or " +
+        "keep (sites keep sending until their tokens are revoked)",
+    );
+  }
+  return value;
+}
+
+function describeGrant(cli: Cli, grant: GrantView): void {
+  cli.line(`Grant ${grant.id} (${grant.label}): ${grant.state}, ${grant.mode} site tokens`);
+  cli.line(`  Origin: ${grant.origin}`);
+  cli.line(
+    `  Site tokens: messages:send only; ${
+      grant.site_daily_limit ? `at most ${grant.site_daily_limit} a day each` : "no token cap"
+    }; ${grant.active_site_tokens} active`,
+  );
+  if (grant.expires_at) cli.line(`  Expires: ${grant.expires_at}`);
+  for (const d of grant.domains) {
+    cli.line(`  ${d.name} (project ${d.project_id})${d.in_place ? "" : " - moved; unusable"}`);
+  }
+}
+
 function grantsOf(token: TokenView): string {
   const parts = [
     token.scopes.join(" "),
@@ -172,6 +219,10 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
       domains: { type: "string" },
       "expires-in": { type: "string" },
       "expires-at": { type: "string" },
+      origin: { type: "string" },
+      "site-tokens": { type: "string" },
+      "site-daily-limit": { type: "string" },
+      grant: { type: "string" },
     },
   });
   const cli = new Cli(deps, values.json ?? false);
@@ -426,6 +477,8 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
             "daily_limit",
             "used_last_24h",
             "expires_at",
+            "grant_id",
+            "site_id",
           ],
         ),
       );
@@ -440,12 +493,111 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
       break;
     }
 
+    case "grant create": {
+      const body: Record<string, unknown> = {
+        label: need(values.label, "--label"),
+        domains: list(need(values.domains, "--domains")),
+        mode: values.test ? "test" : "live",
+      };
+      if (values.origin) body.origin = values.origin;
+      if (values["site-daily-limit"]) {
+        body.site_daily_limit = wholeNumber(values["site-daily-limit"], "--site-daily-limit");
+      }
+      const expiresAt = expiry(values["expires-in"], values["expires-at"], deps.now());
+      if (expiresAt) body.expires_at = expiresAt;
+      const result = await cli
+        .service()
+        .request<GrantView & { connection: string }>("POST", "/admin/grants", body);
+      cli.print(result, () => {
+        describeGrant(cli, result);
+        cli.line("Give this connection to the workspace privately; it is not shown again:");
+        cli.line(result.connection);
+      });
+      break;
+    }
+    case "grant list": {
+      const result = await cli.service().request<{ grants: GrantView[] }>("GET", "/admin/grants");
+      cli.print(result, () =>
+        cli.table(
+          result.grants.map((g) => ({
+            ...g,
+            domains: g.domains.map((d) => d.name).join(" "),
+            site_daily_limit: g.site_daily_limit ?? "none",
+          })),
+          [
+            "id",
+            "label",
+            "state",
+            "mode",
+            "origin",
+            "domains",
+            "site_daily_limit",
+            "active_site_tokens",
+            "expires_at",
+          ],
+        ),
+      );
+      break;
+    }
+    case "grant show": {
+      const id = need(args[0], "grant id");
+      const result = await cli.service().request<GrantView>("GET", `/admin/grants/${id}`);
+      cli.print(result, () => describeGrant(cli, result));
+      break;
+    }
+    case "grant approve": {
+      const id = need(args[0], "grant id");
+      const result = await cli.service().request<GrantView>("POST", `/admin/grants/${id}/domains`, {
+        domains: list(need(values.domains, "--domains")),
+      });
+      cli.print(result, () => describeGrant(cli, result));
+      break;
+    }
+    case "grant unapprove": {
+      const id = need(args[0], "grant id");
+      const fate = siteTokenFate(values["site-tokens"]);
+      const result = await cli
+        .service()
+        .request<{ removed: string[]; site_tokens_revoked: number; grant: GrantView }>(
+          "POST",
+          `/admin/grants/${id}/domains/remove`,
+          { domains: list(need(values.domains, "--domains")), site_tokens: fate },
+        );
+      cli.print(result, () => {
+        cli.line(
+          `Removed ${result.removed.length > 0 ? result.removed.join(", ") : "nothing"}; ` +
+            `revoked ${result.site_tokens_revoked} site token(s).`,
+        );
+        describeGrant(cli, result.grant);
+      });
+      break;
+    }
+    case "grant revoke": {
+      const id = need(args[0], "grant id");
+      const fate = siteTokenFate(values["site-tokens"]);
+      const result = await cli
+        .service()
+        .request<{ site_tokens_revoked: number }>("POST", `/admin/grants/${id}/revoke`, {
+          site_tokens: fate,
+        });
+      cli.print(result, () =>
+        cli.line(
+          `Revoked grant ${id} for good; revoked ${result.site_tokens_revoked} site token(s).` +
+            (fate === "keep"
+              ? " Its sites keep sending; revoke their tokens with c7send token revoke."
+              : ""),
+        ),
+      );
+      break;
+    }
+
     case "domain add": {
       const result = await domainAdd(cli, need(args[0], "domain"), {
         project: need(values.project, "--project"),
         mailFrom: values["mail-from"] ?? "bounce",
         yes: values.yes ?? false,
         ...(values["dmarc-rua"] ? { dmarcRua: values["dmarc-rua"] } : {}),
+        ...(values.grant ? { grant: values.grant } : {}),
       });
       // With --json, the plan (its records feed core7web's `cloudflare dns mail_records add`).
       cli.print(result, () => {});

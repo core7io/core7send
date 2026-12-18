@@ -23,11 +23,18 @@ export interface DomainAddOptions {
   yes: boolean;
   /** A sealed connection is confined to this exact zone. */
   zoneId?: string;
+  /**
+   * A connection grant to approve the domain for once it is registered: the operator's explicit
+   * choice. A workspace can never approve a domain for itself.
+   */
+  grant?: string;
 }
 export interface DomainAddResult {
   plan: DomainPlan;
   mailFromDomain: string;
   status?: string;
+  /** The grant the registered domain was approved for, with --grant. */
+  grant?: string;
 }
 
 function describeStep(step: PlanStep): string {
@@ -65,7 +72,19 @@ export async function domainAdd(
     throw new CliError("--mail-from must be one DNS label");
   }
   const ses = cli.ses();
-  const service = options.yes || cli.env("CORE7SEND_URL") ? cli.service() : null;
+  const service = options.yes || options.grant || cli.env("CORE7SEND_URL") ? cli.service() : null;
+
+  // The grant is checked before anything changes, so a typo or a revoked grant stops the run.
+  if (options.grant && service) {
+    const grant = await service.request<{ id: string; label: string; state: string }>(
+      "GET",
+      `/admin/grants/${encodeURIComponent(options.grant)}`,
+    );
+    if (grant.state !== "active") {
+      throw new CliError(`Grant ${grant.id} is ${grant.state}; it can't be given more domains`);
+    }
+    cli.line(`Once registered, ${domain} will be approved for grant ${grant.id} (${grant.label}).`);
+  }
 
   // The project's tenant must be bound first: the identity is associated with its SES tenant.
   // Its name is shown, because a project id alone doesn't say whose domain this becomes.
@@ -277,6 +296,15 @@ export async function domainAdd(
     );
   } catch (error) {
     cli.line(`Verification check skipped: ${(error as Error).message}`);
+  }
+  if (options.grant) {
+    await service.request("POST", `/admin/grants/${encodeURIComponent(options.grant)}/domains`, {
+      domains: [domain],
+    });
+    cli.line(
+      `Approved ${domain} for grant ${options.grant}: its workspace sees it, ready once verified.`,
+    );
+    return { plan, mailFromDomain, status: registered.status, grant: options.grant };
   }
   return { plan, mailFromDomain, status: registered.status };
 }

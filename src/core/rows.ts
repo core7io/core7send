@@ -152,6 +152,10 @@ export interface TokenRow {
   allowed_domains: string | null;
   daily_limit: number | null;
   expires_at: number | null;
+  /** The connection grant that issued it, for a site token; null for an operator's token. */
+  grant_id: string | null;
+  /** The workspace's opaque site id, for a site token. */
+  site_id: string | null;
 }
 
 export function iso(ms: number | null | undefined): string | null {

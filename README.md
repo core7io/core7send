@@ -86,7 +86,7 @@ See [Self-hosting](docs/SELF_HOSTING.md) for the complete AWS CloudFormation set
 - [Application & operator API](docs/API.md) — `/v1/*` endpoints (served as OpenAPI 3.1 at `/v1/openapi.json`), states, Standard Webhooks, and `/admin/*`
 - [Tenants & SES isolation](docs/TENANTS.md) — per-tenant SES bindings, existing-tenant adoption, suppression scope, holds, and migrating existing domains
 - [Backend onboarding](docs/ONBOARDING.md) — programmatic tenant/domain provisioning and AES-GCM sealed Cloudflare DNS connections
-- [The `c7send` CLI](docs/CLI.md) — operator provisioning, diagnostics, adoption, domain removal, and suppression management
+- [The `c7send` CLI](docs/CLI.md) — operator provisioning, diagnostics, adoption, domain removal, workspace connection grants, and suppression management
 - [Content screen & volume alerts](docs/CONTENT_SCREEN.md) — `visitor_content` rule/AI classification, baseline breaker, and operator alert mail
 - [Architecture](docs/ARCHITECTURE.md) — dual-Worker boundary, atomic outbox, uncertain-outcome model, and subsystems
 
@@ -95,7 +95,7 @@ See [Self-hosting](docs/SELF_HOSTING.md) for the complete AWS CloudFormation set
 | Path                      | What it holds                                                                                                                                                                                                                                                                     |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`                    | Delivery Worker (`worker.ts`), private provisioner (`provisioner.ts`), `c7send` CLI (`cli/`), core outbox/dispatch/screen/volume/webhook logic (`core/`), HTTP routers (`http/`), SES/SQS providers (`providers/`), Cloudflare DNS (`dns/`), and shared crypto/guards (`shared/`) |
-| `migrations/`             | D1 SQL migrations (`0001`–`0006`, `0008`)                                                                                                                                                                                                                                         |
+| `migrations/`             | D1 SQL migrations (`0001`–`0006`, `0008`–`0009`)                                                                                                                                                                                                                                  |
 | `infra/aws/`              | `bootstrap.yaml` CloudFormation stack (SES configuration set, EventBridge rules + API destination, SQS DLQ, `SenderUser`, `ProvisionerUser`, `ProvisionerPolicy`)                                                                                                                 |
 | `packages/contracts/`     | Zod v1 wire schemas, scopes, operations, errors, and generated `openapi.json`                                                                                                                                                                                                     |
 | `packages/client/`        | `@core7send/client` dependency-free SDK, generated `wire.ts`, webhook verifier, and EmDash email provider                                                                                                                                                                         |
@@ -108,8 +108,8 @@ See [Self-hosting](docs/SELF_HOSTING.md) for the complete AWS CloudFormation set
 ## Verification
 
 ```sh
-pnpm verify       # Biome check, contract drift check, all typechecks, 348 tests (Workers, CLI, SDK, MCP)
-pnpm proof:local  # 28 end-to-end runtime checks: local Worker, D1 migrations, packed SDK, installed MCP server
+pnpm verify       # Biome check, contract drift check, all typechecks, 372 tests (Workers, CLI, SDK, MCP)
+pnpm proof:local  # 29 end-to-end runtime checks: local Worker, D1 migrations, packed SDK, installed MCP server, connection grants
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute and [SECURITY.md](SECURITY.md) to report a vulnerability.

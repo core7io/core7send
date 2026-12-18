@@ -92,8 +92,12 @@ export async function startWorker(options: {
   persistTo: string;
   envFile: string;
   logFile: string;
+  /** A fixed port; a free one otherwise. */
+  port?: number;
+  /** More `wrangler dev` arguments, such as `--local-upstream`. */
+  args?: string[];
 }): Promise<DevServer> {
-  const [port, inspector] = [await freePort(), await freePort()];
+  const [port, inspector] = [options.port ?? (await freePort()), await freePort()];
   const log = createWriteStream(options.logFile);
   const child: ChildProcess = spawn(
     "pnpm",
@@ -113,6 +117,7 @@ export async function startWorker(options: {
       "--env-file",
       options.envFile,
       "--show-interactive-dev-session=false",
+      ...(options.args ?? []),
     ],
     {
       cwd: options.root,
