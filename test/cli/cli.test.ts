@@ -816,6 +816,38 @@ describe("c7send domain add --grant", () => {
     expect(printed.plan).toBeTruthy();
   });
 
+  it("preserves the plan if approval is uncertain after registration", async () => {
+    const { w, projectId } = await client("Interrupted");
+    w.worker.addGrant("cg_workspace");
+    w.output.length = 0;
+    const original = w.worker.handle.bind(w.worker);
+    w.worker.handle = async (request) => {
+      if (new URL(request.url).pathname === "/admin/grants/cg_workspace/domains")
+        throw new Error("offline");
+      return original(request);
+    };
+    expect(
+      await run(
+        [
+          "domain",
+          "add",
+          "new-site.example",
+          "--project",
+          projectId,
+          "--grant",
+          "cg_workspace",
+          "--yes",
+          "--json",
+        ],
+        w.deps,
+      ),
+    ).toBe(1);
+    expect(JSON.parse(w.output.join("\n"))).toMatchObject({
+      plan: expect.any(Object),
+      approval: "unconfirmed",
+    });
+  });
+
   it("refuses a revoked or unknown grant before changing anything", async () => {
     for (const [grant, state] of [
       ["cg_revoked", "revoked"],

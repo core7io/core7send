@@ -178,7 +178,7 @@ Webhook URLs must use HTTPS on port 443 (additional ports allowed via `WEBHOOK_P
 
 ## Workspace connections
 
-A management workspace, such as a Core7web workspace or an agency's, can run its sites' mail
+A management workspace can run its sites' mail
 without `ADMIN_TOKEN`. The operator creates a **connection grant** for the exact domains the
 workspace may use (`c7send grant create`) and gives it the connection string, shown once:
 
@@ -199,6 +199,11 @@ another grant's tokens. Every answer carries `Cache-Control: no-store`.
   and approve it again.
 - **Revocation** is final: no route revives a revoked grant. The operator chooses whether the site
   tokens it issued are revoked with it.
+
+Grant expiry ends workspace access. Issued site tokens keep working until revoked.
+Use `keep` only if you trust everyone who has had the connection string. A holder can
+derive a site token from the connection secret and its token ID. If you suspect a leak,
+revoke the grant with all its site tokens and issue new credentials.
 
 `GET /v1/connections/domains` lists the approved domains and the sites the grant issued tokens for:
 
@@ -234,7 +239,8 @@ token for the domain is active, repeating the request answers the same token, so
 makes another. One grant holds at most 1,000 active site tokens.
 
 `DELETE /v1/connections/sites` with the same JSON body revokes the site's token for the domain and
-answers `{"revoked": true}`, whether or not there was one. A later `POST` issues a new token.
+answers `{"revoked": true}`, even if already revoked. A paused domain can still be stopped.
+A withdrawn or moved domain returns `403 domain_not_granted`. A later authorized `POST` issues a new token.
 
 | Status | Codes                                                                      |
 | ------ | -------------------------------------------------------------------------- |

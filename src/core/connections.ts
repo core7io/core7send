@@ -249,12 +249,26 @@ function approvalStatements(
     db
       .prepare(
         `INSERT INTO connection_grant_domains (grant_id, domain, tenant_id, project_id, approved_at)
-         SELECT ?1, ?2, ?3, ?4, ?5
-         WHERE EXISTS (SELECT 1 FROM connection_grants WHERE id = ?1 AND revoked_at IS NULL)
+         VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT (grant_id, domain) DO NOTHING`,
       )
       .bind(grantId, row.name, row.tenant_id, row.project_id, now),
   );
+}
+
+async function writeApprovals(db: D1Database, statements: D1PreparedStatement[]) {
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("grant_binding_changed")) {
+      throw new ApiError(
+        409,
+        "grant_binding_changed",
+        "Check the grant and domain ownership again",
+      );
+    }
+    throw error;
+  }
 }
 
 export interface GrantInput {
@@ -299,7 +313,7 @@ export async function createGrant(
     expires_at: input.expiresAt,
     revoked_at: null,
   };
-  await db.batch([
+  await writeApprovals(db, [
     db
       .prepare(
         `INSERT INTO connection_grants (id, label, origin, secret_sha256, token_mode,
@@ -353,7 +367,7 @@ export async function approveDomains(
 ): Promise<void> {
   refuseRevoked(await getGrant(db, id));
   const domains = await approvalsFor(db, id, domainNames(names));
-  await db.batch(approvalStatements(db, id, domains, now));
+  await writeApprovals(db, approvalStatements(db, id, domains, now));
   await audit(db, now, "grant.approve", id, {
     domains: domains.map((d) => ({ name: d.name, project_id: d.project_id })),
   });
@@ -564,7 +578,7 @@ function notApproved(domain: string): ApiError {
   return new ApiError(
     403,
     "domain_not_granted",
-    `This connection may not issue tokens for ${domain} in that project`,
+    `This connection may not manage tokens for ${domain} in that project`,
   );
 }
 
@@ -603,14 +617,14 @@ export async function issueSiteToken(
     db
       .prepare(
         `SELECT id, project_id FROM tokens WHERE grant_id = ? AND site_id = ?
-           AND allowed_domains = ? AND revoked_at IS NULL
+           AND allowed_domains = ? AND project_id = ? AND revoked_at IS NULL
            AND EXISTS (SELECT 1 FROM connection_grants WHERE id = tokens.grant_id
              AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?))
            AND EXISTS (SELECT 1 ${IN_PLACE}
              WHERE gd.grant_id = tokens.grant_id AND gd.domain = ?
              AND gd.project_id = tokens.project_id AND ${ready})`,
       )
-      .bind(grant.id, request.siteId, allowed, now, request.domain)
+      .bind(grant.id, request.siteId, allowed, request.projectId, now, request.domain)
       .first<{ id: string; project_id: string }>();
   const answer = async (row: { id: string; project_id: string }) => {
     if (row.project_id !== approval.project_id) throw notApproved(request.domain);
@@ -700,13 +714,32 @@ export async function revokeSiteToken(
 ): Promise<{ revoked: true }> {
   const { results } = await db
     .prepare(
-      `UPDATE tokens SET revoked_at = ?
-       WHERE grant_id = ? AND site_id = ? AND allowed_domains = json_array(?) AND project_id = ?
+      `UPDATE tokens SET revoked_at = ?1
+       WHERE grant_id = ?2 AND site_id = ?3 AND allowed_domains = json_array(?4) AND project_id = ?5
          AND revoked_at IS NULL
+         AND EXISTS (SELECT 1 FROM connection_grants WHERE id = ?2 AND revoked_at IS NULL
+           AND (expires_at IS NULL OR expires_at > ?1))
+         AND EXISTS (SELECT 1 ${IN_PLACE} WHERE gd.grant_id = ?2 AND gd.domain = ?4
+           AND gd.project_id = ?5 AND gd.tenant_id = tokens.tenant_id)
        RETURNING id`,
     )
     .bind(now, principal.grant.id, request.siteId, request.domain, request.projectId)
     .all<{ id: string }>();
+  // Only an authorized retry can report success when no token changed.
+  if (!results.length) {
+    const current = await getGrant(db, principal.grant.id);
+    if (current.revoked_at !== null)
+      throw new ApiError(401, "grant_revoked", "This connection was revoked");
+    if (current.expires_at !== null && current.expires_at <= now) {
+      throw new ApiError(401, "grant_expired", "This connection has expired");
+    }
+    const approved = await db
+      .prepare(`SELECT 1 ${IN_PLACE}
+      WHERE gd.grant_id = ? AND gd.domain = ? AND gd.project_id = ?`)
+      .bind(current.id, request.domain, request.projectId)
+      .first();
+    if (!approved) throw notApproved(request.domain);
+  }
   for (const row of results) {
     await audit(db, now, "token.revoke", row.id, {
       grant_id: principal.grant.id,

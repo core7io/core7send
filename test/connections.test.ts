@@ -1,7 +1,14 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { createProject } from "../src/core/admin.ts";
-import { authenticateGrant, connectionString, issueSiteToken } from "../src/core/connections.ts";
+import {
+  approveDomains,
+  authenticateGrant,
+  connectionString,
+  issueSiteToken,
+  removeDomains,
+  revokeSiteToken,
+} from "../src/core/connections.ts";
 import { registerDomain } from "../src/core/domains.ts";
 import type { Env } from "../src/env.ts";
 import worker from "../src/worker.ts";
@@ -44,6 +51,7 @@ async function createGrant(body: Record<string, unknown>): Promise<GrantJson> {
     body: JSON.stringify({ label: "Agency workspace", ...body }),
   });
   expect(response.status).toBe(201);
+  expect(response.headers.get("cache-control")).toBe("no-store");
   return json<GrantJson>(response);
 }
 
@@ -436,7 +444,7 @@ describe("connection grants: the workspace", () => {
           projectId: other.projectId,
         })
       ).status,
-    ).toBe(200);
+    ).toBe(403);
     expect((await send(other.token, "o-1", other.domain)).status).toBe(202);
   });
 
@@ -500,6 +508,8 @@ describe("connection grants: the workspace", () => {
   it("stops seeing a domain that moved to another project", async () => {
     const a = await seed();
     const grant = await createGrant({ domains: [a.domain] });
+    const request = { siteId: "s", domain: a.domain, projectId: a.projectId };
+    expect((await issue(grant.connection, request)).status).toBe(200);
     const moved = await createProject(
       env.DB,
       { tenantId: a.tenantId, name: "Elsewhere", dailyLimit: 10 },
@@ -523,6 +533,14 @@ describe("connection grants: the workspace", () => {
     });
     expect(again.status).toBe(409);
     expect(await code(again)).toBe("grant_domain_moved");
+    expect((await revoke(grant.connection, request)).status).toBe(403);
+    await removeDomains(env.DB, grant.id, [a.domain], "keep", Date.now());
+    await approveDomains(env.DB, grant.id, [a.domain], Date.now());
+    const next = { ...request, projectId: moved.id };
+    expect((await issue(grant.connection, next)).status).toBe(200);
+    expect((await revoke(grant.connection, request)).status).toBe(403);
+    expect((await revoke(grant.connection, next)).status).toBe(200);
+    expect((await siteTokenRows(grant.id)).filter((t) => t.revoked_at === null)).toHaveLength(1);
   });
 });
 
@@ -592,6 +610,67 @@ describe("connection grants: authentication", () => {
 });
 
 describe("connection grants: revocation", () => {
+  it("rolls back the entire approval batch if a domain moves after preflight", async () => {
+    const a = await seed();
+    const grant = await createGrant({ domains: [a.domain] });
+    const first = await addDomain(a.projectId);
+    const second = await addDomain(a.projectId);
+    const other = await seed();
+    let batches = 0;
+    const racing = {
+      prepare: (sql: string) => env.DB.prepare(sql),
+      async batch(statements: D1PreparedStatement[]) {
+        if (++batches === 2) {
+          await env.DB.prepare("UPDATE domains SET tenant_id=?,project_id=? WHERE name=?")
+            .bind(other.tenantId, other.projectId, second)
+            .run();
+        }
+        return env.DB.batch(statements);
+      },
+    } as unknown as D1Database;
+    await expect(
+      approveDomains(racing, grant.id, [first, second], Date.now()),
+    ).rejects.toMatchObject({ code: "grant_binding_changed" });
+    const view = await json<GrantJson>(await call(`/admin/grants/${grant.id}`, { admin: true }));
+    expect(view.domains.map((d) => d.name)).toEqual([a.domain]);
+  });
+
+  it("preserves kept tokens after a domain leaves the workspace", async () => {
+    const a = await seed();
+    const grant = await createGrant({ domains: [a.domain] });
+    const request = { siteId: "s", domain: a.domain, projectId: a.projectId };
+    const issued = await json<SiteTokenJson>(await issue(grant.connection, request));
+    await removeDomains(env.DB, grant.id, [a.domain], "keep", Date.now());
+    expect(await code(await revoke(grant.connection, request))).toBe("domain_not_granted");
+    expect((await send(issued.token, "kept-domain", a.domain)).status).toBe(202);
+  });
+
+  it.each(["revoked", "expired"])(
+    "guards a pending revoke if the grant is %s after authentication",
+    async (state) => {
+      const a = await seed();
+      const until = Date.now() + 60_000;
+      const grant = await createGrant({
+        domains: [a.domain],
+        expires_at: new Date(until).toISOString(),
+      });
+      const request = { siteId: "s", domain: a.domain, projectId: a.projectId };
+      const issued = await json<SiteTokenJson>(await issue(grant.connection, request));
+      const principal = await authenticateGrant(env.DB, grant.connection, ORIGIN, Date.now());
+      if (state === "revoked") {
+        await call(`/admin/grants/${grant.id}/revoke`, {
+          method: "POST",
+          admin: true,
+          body: JSON.stringify({ site_tokens: "keep" }),
+        });
+      }
+      await expect(
+        revokeSiteToken(env.DB, principal, request, state === "expired" ? until : Date.now()),
+      ).rejects.toMatchObject({ code: `grant_${state}` });
+      expect((await send(issued.token, "kept-site", a.domain)).status).toBe(202);
+    },
+  );
+
   it("revokes the grant and every site token it issued", async () => {
     const a = await seed();
     const grant = await createGrant({ domains: [a.domain] });

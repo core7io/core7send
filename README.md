@@ -108,7 +108,7 @@ See [Self-hosting](docs/SELF_HOSTING.md) for the complete AWS CloudFormation set
 ## Verification
 
 ```sh
-pnpm verify       # Biome check, contract drift check, all typechecks, 372 tests (Workers, CLI, SDK, MCP)
+pnpm verify       # Biome check, contract drift check, all typechecks, tests (Workers, CLI, SDK, MCP)
 pnpm proof:local  # 29 end-to-end runtime checks: local Worker, D1 migrations, packed SDK, installed MCP server, connection grants
 ```
 

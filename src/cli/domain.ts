@@ -35,6 +35,7 @@ export interface DomainAddResult {
   status?: string;
   /** The grant the registered domain was approved for, with --grant. */
   grant?: string;
+  approval?: "unconfirmed";
 }
 
 function describeStep(step: PlanStep): string {
@@ -298,9 +299,15 @@ export async function domainAdd(
     cli.line(`Verification check skipped: ${(error as Error).message}`);
   }
   if (options.grant) {
-    await service.request("POST", `/admin/grants/${encodeURIComponent(options.grant)}/domains`, {
-      domains: [domain],
-    });
+    try {
+      await service.request("POST", `/admin/grants/${encodeURIComponent(options.grant)}/domains`, {
+        domains: [domain],
+      });
+    } catch {
+      cli.line(`Registered ${domain}. Check grant ${options.grant} before retrying approval.`);
+      cli.exitCode = 1;
+      return { plan, mailFromDomain, status: registered.status, approval: "unconfirmed" };
+    }
     cli.line(
       `Approved ${domain} for grant ${options.grant}: its workspace sees it, ready once verified.`,
     );

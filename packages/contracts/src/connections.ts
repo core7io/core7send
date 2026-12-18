@@ -1,5 +1,5 @@
 /**
- * The connection API: what a management workspace, such as Core7web, sends and receives with a
+ * The connection API: what a management workspace sends and receives with a
  * connection grant. Its credential is the whole connection string the operator gave it once,
  * `c7link.<base64url of the HTTPS origin>.<grant id>.<secret>`, sent as the bearer.
  *

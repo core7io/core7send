@@ -1,6 +1,6 @@
 -- core7send 0009: connection grants.
 --
--- A connection grant lets one management workspace (such as a Core7web workspace or agency) list
+-- A connection grant lets one management workspace list
 -- the domains an operator approved for it and issue a send-only token per site on them, without
 -- ever holding ADMIN_TOKEN. The workspace holds the connection string, shown once as
 -- `c7link.<base64url origin>.<grant id>.<secret>`; only a SHA-256 digest of the secret is stored.
@@ -37,6 +37,17 @@ CREATE TABLE connection_grant_domains (
   PRIMARY KEY (grant_id, domain)
 );
 
+-- Abort the entire approval batch if the operator's preflight went stale.
+CREATE TRIGGER connection_grant_binding BEFORE INSERT ON connection_grant_domains
+WHEN NOT EXISTS (
+  SELECT 1 FROM domains d JOIN connection_grants g ON g.id = NEW.grant_id
+  WHERE d.name = NEW.domain AND d.tenant_id = NEW.tenant_id AND d.project_id = NEW.project_id
+    AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > NEW.approved_at)
+)
+BEGIN
+  SELECT RAISE(ABORT, 'grant_binding_changed');
+END;
+
 CREATE INDEX connection_grant_domains_domain ON connection_grant_domains (domain);
 
 -- A site token remembers the grant that issued it and the workspace's opaque site id. Its
@@ -44,6 +55,8 @@ CREATE INDEX connection_grant_domains_domain ON connection_grant_domains (domain
 ALTER TABLE tokens ADD COLUMN grant_id TEXT REFERENCES connection_grants (id);
 ALTER TABLE tokens ADD COLUMN site_id TEXT;
 
--- At most one unrevoked token per grant, site and domain, so a retried request can't make more.
-CREATE UNIQUE INDEX tokens_grant_site ON tokens (grant_id, site_id, allowed_domains)
+-- At most one unrevoked token per grant, project, site and domain, so a retried request can't make more.
+CREATE UNIQUE INDEX tokens_grant_site ON tokens (grant_id, project_id, site_id, allowed_domains)
   WHERE grant_id IS NOT NULL AND revoked_at IS NULL;
+
+CREATE INDEX tokens_by_grant ON tokens (grant_id) WHERE grant_id IS NOT NULL;

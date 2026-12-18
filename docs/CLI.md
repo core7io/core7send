@@ -73,7 +73,7 @@ Keep credentials in your shell only; never commit them or place them in files in
 
 ### Workspace connections
 
-A connection grant lets a management workspace, such as Core7web, list exact domains and issue a
+A connection grant lets a management workspace list exact domains and issue a
 send-only token per site on them without `CORE7SEND_ADMIN_TOKEN`. See
 [Workspace connections](API.md#workspace-connections).
 
@@ -84,6 +84,11 @@ send-only token per site on them without `CORE7SEND_ADMIN_TOKEN`. See
 | `grant approve <grant-id> --domains <d,...>`                                                                                                                 | Approves more exact domains. A revoked grant can't be extended.                                                                                                                                               |
 | `grant unapprove <grant-id> --domains <d,...> --site-tokens <revoke\|keep>`                                                                                  | Withdraws approvals; `revoke` also revokes the grant's site tokens for those domains.                                                                                                                         |
 | `grant revoke <grant-id> --site-tokens <revoke\|keep>`                                                                                                       | Revokes the grant for good. `revoke` stops every site token it issued; `keep` lets its sites keep sending until their tokens are revoked (`token revoke`).                                                    |
+
+Grant expiry ends workspace access. Issued site tokens keep working until revoked.
+Use `keep` only if you trust everyone who has had the connection string. A holder can
+derive a site token from the connection secret and its token ID. If you suspect a leak,
+revoke the grant with all its site tokens and issue new credentials.
 
 #### A new domain for a workspace
 
@@ -96,9 +101,10 @@ never add to it. To set up a new domain for a connected workspace:
    approved only after it is registered, and the JSON output is the usual plan with `grant` added.
    Without `CLOUDFLARE_API_TOKEN`, no DNS is written: the plan's `create` steps are the records to
    publish.
-2. **Publish the DNS records through Core7web** when the domain's zone is in the owner's Cloudflare
-   account that Core7web manages: pass the plan's records to Core7web's Cloudflare mail records
-   operation (`cloudflare dns mail_records add`). Otherwise add them at the domain's DNS host.
+   If approval cannot be confirmed after registration, the command exits with an error and
+   preserves the plan with `approval: "unconfirmed"`. Check the grant before retrying approval.
+2. **Publish the missing records** through the owner's DNS automation or at the domain's DNS host.
+   Review conflicting records before making changes.
 3. **Wait for verification.** core7send checks pending domains every few minutes
    (`c7send domain check <domain>` checks now). The workspace sees the domain at once in
    `GET /v1/connections/domains`, with `ready: false` until it is verified and associated.

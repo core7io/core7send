@@ -166,7 +166,10 @@ function describeGrant(cli: Cli, grant: GrantView): void {
       grant.site_daily_limit ? `at most ${grant.site_daily_limit} a day each` : "no token cap"
     }; ${grant.active_site_tokens} active`,
   );
-  if (grant.expires_at) cli.line(`  Expires: ${grant.expires_at}`);
+  if (grant.expires_at)
+    cli.line(
+      `  Workspace access expires ${grant.expires_at}. Site tokens keep working until revoked.`,
+    );
   for (const d of grant.domains) {
     cli.line(`  ${d.name} (project ${d.project_id})${d.in_place ? "" : " - moved; unusable"}`);
   }
@@ -541,15 +544,19 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
     }
     case "grant show": {
       const id = need(args[0], "grant id");
-      const result = await cli.service().request<GrantView>("GET", `/admin/grants/${id}`);
+      const result = await cli
+        .service()
+        .request<GrantView>("GET", `/admin/grants/${encodeURIComponent(id)}`);
       cli.print(result, () => describeGrant(cli, result));
       break;
     }
     case "grant approve": {
       const id = need(args[0], "grant id");
-      const result = await cli.service().request<GrantView>("POST", `/admin/grants/${id}/domains`, {
-        domains: list(need(values.domains, "--domains")),
-      });
+      const result = await cli
+        .service()
+        .request<GrantView>("POST", `/admin/grants/${encodeURIComponent(id)}/domains`, {
+          domains: list(need(values.domains, "--domains")),
+        });
       cli.print(result, () => describeGrant(cli, result));
       break;
     }
@@ -560,7 +567,7 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         .service()
         .request<{ removed: string[]; site_tokens_revoked: number; grant: GrantView }>(
           "POST",
-          `/admin/grants/${id}/domains/remove`,
+          `/admin/grants/${encodeURIComponent(id)}/domains/remove`,
           { domains: list(need(values.domains, "--domains")), site_tokens: fate },
         );
       cli.print(result, () => {
@@ -577,14 +584,18 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
       const fate = siteTokenFate(values["site-tokens"]);
       const result = await cli
         .service()
-        .request<{ site_tokens_revoked: number }>("POST", `/admin/grants/${id}/revoke`, {
-          site_tokens: fate,
-        });
+        .request<{ site_tokens_revoked: number }>(
+          "POST",
+          `/admin/grants/${encodeURIComponent(id)}/revoke`,
+          {
+            site_tokens: fate,
+          },
+        );
       cli.print(result, () =>
         cli.line(
           `Revoked grant ${id} for good; revoked ${result.site_tokens_revoked} site token(s).` +
             (fate === "keep"
-              ? " Its sites keep sending; revoke their tokens with c7send token revoke."
+              ? " Sites keep sending. If the connection may have leaked, revoke all its site tokens."
               : ""),
         ),
       );
@@ -599,7 +610,7 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         ...(values["dmarc-rua"] ? { dmarcRua: values["dmarc-rua"] } : {}),
         ...(values.grant ? { grant: values.grant } : {}),
       });
-      // With --json, the plan (its records feed core7web's `cloudflare dns mail_records add`).
+      // With --json, return the plan for owner-reviewed DNS automation.
       cli.print(result, () => {});
       break;
     }

@@ -671,6 +671,7 @@ admin.delete("/tokens/:id", async (c) => {
 const siteTokenFate = z.enum(["revoke", "keep"]);
 
 admin.post("/grants", async (c) => {
+  c.header("cache-control", "no-store");
   const body = parseBody(
     z.strictObject({
       label: z.string().max(200),
